@@ -402,7 +402,7 @@
         "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
         "redirect_uri": "",
         "url": "",
-        "skip_nonce_check": true,
+        "skip_nonce_check": false,
         "email_optional": false
       }
     },

@@ -52,12 +52,18 @@ Rules: never prefix a secret with `VITE_` (it would be bundled into public JS). 
    - Site URL: `https://<site>.netlify.app` (or the custom domain).
    - Redirect URLs: `https://<site>/auth/callback` (add `http://localhost:5173/auth/callback` only for local dev).
 4. **Authentication > Providers > Email**: keep "Confirm email" **on** (required by ARCHITECTURE.md section 8).
+   **Auth hardening — must match the local config** (security review finding #3; the hosted defaults are weaker and the browser check alone is not enforcement). Set all of the following, then verify them before go-live:
+   - **Authentication > Providers > Email (or Auth > Policies):** minimum password length **10**; password requirements **lowercase, uppercase letters and digits**.
+   - **Secure password change:** on.
+   - **Secure email change** (double confirmation): on.
+   - **Alternative:** run `npx supabase config push`, which pushes the `auth` section of `supabase/config.jsonc` to the linked project. Review its diff prompt before confirming.
 5. **Google provider** (optional until the owner wants it):
    - Google Cloud Console > Google Auth Platform: configure branding and audience; scopes `openid`, `userinfo.email`, `userinfo.profile`.
    - Create an OAuth client of type **Web application**. Authorized JavaScript origin: `https://<site>`. Authorized redirect URI: the callback URL shown on the Supabase Dashboard Google provider page (`https://<project-ref>.supabase.co/auth/v1/callback`).
    - Paste Client ID and Client Secret into the Supabase Dashboard (Providers > Google). They are never stored in Netlify or this repo.
-6. Super administrator: after the owner signs up, run `supabase/manual/promote-super-admin.sql` once in the SQL editor. Never auto-promote.
-7. **Free-plan caveat:** free Supabase projects are paused after 1 week of inactivity (docs/research/supabase.md). Restore the project in the dashboard before any demo; a paused project makes sign-in and `/api/me` fail.
+6. **Content-Security-Policy:** `netlify.toml` allows `https://*.supabase.co` in `connect-src`. Once the project ref is known, narrow it to `https://<project-ref>.supabase.co wss://<project-ref>.supabase.co` (security review finding #8).
+7. Super administrator: after the owner signs up, run `supabase/manual/promote-super-admin.sql` once in the SQL editor. Never auto-promote.
+8. **Free-plan caveat:** free Supabase projects are paused after 1 week of inactivity (docs/research/supabase.md). Restore the project in the dashboard before any demo; a paused project makes sign-in and `/api/me` fail.
 
 ## 5. Credit budget (Netlify Free)
 
