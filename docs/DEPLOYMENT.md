@@ -84,7 +84,7 @@ Check: Supabase dashboard > **Database > Migrations** lists every migration, and
 
    Add nothing else. In particular leave `AI_LIVE_ENABLED` **unset** (AI stays off) and do not add `ANTHROPIC_API_KEY`.
 5. Click **Deploy**. If Netlify already started a build before you added the variables, wait for it, then **Deploys > Trigger deploy > Deploy project** (that costs 15 more credits; you have 300 per month).
-6. Wait until the deploy shows **Published** (build log ends successfully). If the log says the build failed, open it and fix the first error; the usual cause is a missing or malformed `VITE_SUPABASE_URL` (the build requires `https://<20 letters>.supabase.co`).
+6. Wait until the deploy shows **Published** (build log ends successfully). If the log says the build failed, open it and fix the first error; the usual cause is a missing or malformed `VITE_SUPABASE_URL` (the build requires `https://<project-ref>.supabase.co`).
 7. Leave deploy previews off (Project configuration > Build & deploy > Continuous deployment) so unreviewed branches never build with live variables. This is a safety choice, not a saving: deploy previews and branch deploys are not metered ([Netlify credit-based plans, retrieved 2026-12-14](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans.md)).
 8. Keep Netlify's standard secret scanning on (default). Do not set `SECRETS_SCAN_ENABLED=false`.
 
@@ -125,7 +125,7 @@ Do not use `supabase config push` for this: the local `config.jsonc` has `site_u
 
 1. Open `https://<site>.netlify.app/signup`. Use the same email as your Supabase account (step 1.2). The password needs 10+ characters with upper case, lower case and a digit.
 2. Open the confirmation email and click the link. You land on `/auth/callback` and are signed in.
-3. Email limits to know (built-in Supabase mail): **2 messages per hour in total, team-member addresses only** ([rate limits](https://supabase.com/docs/guides/auth/rate-limits.md), [SMTP](https://supabase.com/docs/guides/auth/auth-smtp.md); retrieved 2026-12-14). One sign-up for you is fine. If the mail does not arrive, wait an hour before retrying and check spam. Extra demo users (a receptionist, a guest account) will **not** receive confirmation mail unless you add them as team members of your Supabase organization (Supabase dashboard > Organization > Team; whether the Free plan allows this is not verified) or configure a free custom SMTP provider in Authentication > Emails > SMTP Settings (check the provider's free tier first; custom SMTP raises the limit to 30 messages per hour per the same page). Use Google sign-in as the no-email alternative for more users.
+3. Email limits to know (built-in Supabase mail): **2 messages per hour in total, team-member addresses only** ([rate limits](https://supabase.com/docs/guides/auth/rate-limits.md), [SMTP](https://supabase.com/docs/guides/auth/auth-smtp.md); retrieved 2026-12-14). One sign-up for you is fine. If the mail does not arrive, wait an hour before retrying and check spam. Extra demo users (a receptionist, a guest account) will **not** receive confirmation mail. Do **not** add demo users as members of your Supabase organization: team members get dashboard access to the whole database and the project's secret keys. Instead use Google sign-in (step 7), or configure a free custom SMTP provider in Authentication > Emails > SMTP Settings (check the provider's free tier first; custom SMTP raises the limit to 30 messages per hour per the same page).
 
 ### Step 9. Promote yourself to super_admin (once)
 
@@ -179,7 +179,7 @@ The app is complete without this. Claude calls cost money from Anthropic and are
 openssl rand -hex 32
 ```
 
-3. Supabase SQL Editor: print the script with `cat supabase/manual/set-ai-usage-signing-secret.sql`, paste it, replace only the `v_secret` line with the generated value, run it, expect `NOTICE: ai_usage_signing_secret stored`, then clear the editor and do not save the query as a snippet. (This script needs the migrations from step 4 and the Vault extension from step 3.)
+3. Supabase SQL Editor: print the script with `cat supabase/manual/set-ai-usage-signing-secret.sql`, paste it, replace only the `v_secret` line with the generated value, run it, expect `NOTICE: ai_usage_signing_secret stored`, then clear the editor, do not save the query as a snippet, and delete it from saved snippets or query history if the editor kept it. Alternative: create a Vault secret named `ai_usage_signing_secret` on the dashboard's Vault page instead of running the script. (This script needs the migrations from step 4 and the Vault extension from step 3.)
 4. Netlify > Environment variables: add `ANTHROPIC_API_KEY` and `AI_USAGE_SIGNING_SECRET` (the **same** value as step 3), both ticked **Contains secret values**. Optionally override the daily caps (`AI_DAILY_BUDGET_CENTS_*`, see `docs/ENVIRONMENT.md`).
 5. Add `AI_LIVE_ENABLED` = `true` **last**, then Deploys > Trigger deploy. (Variables apply only to new deploys.)
 6. Test with one short message in `/hotel-agents`; check the Anthropic Console usage page afterwards.
@@ -192,8 +192,8 @@ Chat calls are synchronous with a 50 s abort inside Netlify's 60 s limit (`netli
 Only needed if you want the super_admin console to commit approved proposals. The console's proposals come from AI chat, so it is mainly useful together with step 13 (Inference from the code layout; not tested).
 
 1. GitHub > Settings > Developer settings > Personal access tokens > **Fine-grained tokens** > Generate. Repository access: **Only select repositories > HotelSync**. Permissions: **Contents: Read and write** (Metadata: Read). **No** Workflows, no Administration. Set an expiry (for example 90 days).
-2. Netlify > Environment variables: `GITHUB_TOKEN` (ticked secret), `GITHUB_OWNER` = `Drobens3`, `GITHUB_REPO` = `HotelSync`, `GITHUB_BRANCH` = `main`. Redeploy.
-3. Each approved commit to `main` triggers a production deploy (15 credits), so about 20 per month fit in the Free plan. Optional: `NETLIFY_API_TOKEN` (secret) and `NETLIFY_SITE_ID` for deploy-status reads.
+2. Netlify > Environment variables: `GITHUB_TOKEN` (ticked secret), `GITHUB_OWNER` = `Drobens3`, `GITHUB_REPO` = `HotelSync`, `GITHUB_BRANCH` = `main`. Redeploy. Choosing `main` means every approved console commit goes live without a pull request. If you prefer a review step, set `GITHUB_BRANCH` to a separate branch (for example `agent-console`) and merge it to `main` by pull request.
+3. Each approved commit to `main` triggers a production deploy (15 credits), so about 20 per month fit in the Free plan. Optional: `NETLIFY_API_TOKEN` (secret; a Netlify personal access token can act on your whole Netlify account, so set the shortest expiry offered, or skip it) and `NETLIFY_SITE_ID` for deploy-status reads.
 
 ### Step 15. Keep it alive for demos
 
