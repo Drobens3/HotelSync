@@ -196,7 +196,7 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 1. `/dashboard`: KPIs for the demo property (150 rooms). `[LOCAL]`
 2. `/reservations/new`: search availability for dates, then create the reservation. The server computes the total (clients cannot set it). `[LOCAL]`
 3. `/front-desk`: the arrival list. Check the guest in. Check-in posts the nightly charges and opens the folio. `[LOCAL]`
-4. `/reservations/:id`, folio: post a charge and a payment. Type a card-like number (13 or more digits) into a free-text field such as the charge description and show the refusal. The database rejects it (`supabase/migrations/20261215000002_folios.sql`), so card numbers cannot be stored. `[LOCAL]`
+4. `/reservations/:id`, folio: post a charge and a payment. Type a card-like number (for example `4111 1111 1111 1111`, also with dots or slashes) into a free-text field such as the charge description and show the refusal. The database rejects it (`supabase/migrations/20261215000002_folios.sql`), so card numbers cannot be stored. `[LOCAL]`
 5. Check the guest out. Check-out requires a zero balance and creates a cleaning task. `/housekeeping` shows the task. `[LOCAL]`
 6. Sign in as a housekeeping account. It sees rooms and tasks, but not guest names (ADR-014). `[LOCAL]`
 
@@ -252,7 +252,7 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 
 **Accuracy note (Phase 10, checked 2026-12-14):** the catalogue has **33 tools, 16 of them write tools** (`hotel-agents/tools.json`). Seven agents have no write tool (Morgan, Cleo, Cora, Rhea, Grace, Ada, Cyrus). Twelve agents are `active` and three are `limited` (Grace, Nyx, Cyrus) in `hotel-agents/registry.json`. `python3 scripts/validate_hotel_agents.py` reports the same counts: 15 agents, 33 tools, 16 write. The registry's `status_note` for each limited agent says what it cannot do yet (for example, Nyx has no day close). Say that "limited" means the agent is advisory or read-only in those areas.
 
-**Digit-run rule, two layers:** the folio ledger rejects runs of 13 or more digits in free-text fields (`supabase/migrations/20261215000002_folios.sql`). The agent tool validator rejects 12 or more in `record_payment.reference` (`netlify/lib/hotelAgents/validate.ts`). Quote the rule that matches the screen you show.
+**Card-number rule, layered:** the folio RPCs apply `private.looks_like_card_number` (13–19 digits with any short separators, Luhn for 13–15 digits, and "cvv/cvc/security code" followed by 3–4 digits; Phase 10 review fix in `supabase/migrations/20261220000003_phase10_review_fixes.sql`), and the ledger CHECK still rejects runs of 13 or more digits as a last backstop (`supabase/migrations/20261215000002_folios.sql`). The agent tool validator rejects 12 or more in `record_payment.reference` (`netlify/lib/hotelAgents/validate.ts`). Quote the rule that matches the screen you show.
 
 ---
 

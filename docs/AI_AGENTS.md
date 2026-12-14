@@ -100,7 +100,7 @@ Max, Ivo, Sam, Rhea and Ada moved from limited to **active**. The catalog grew f
 | Data | Repository and docs; never guest data | One tenant's hotel data, under the user's RLS |
 | Forbidden | Guest-record tools | GitHub, deploy, code, SQL, shell, secrets (validator rejects such tool names) |
 
-ADR-003 names `src/agents/hotel-operations/` and `knowledge/hotel-operations/` as the locations. This phase uses `hotel-agents/` and `knowledge/hotel/`, as briefed by Kai. **The ADR text needs an amendment** (open item for Kai/Rowan).
+ADR-003 originally named `src/agents/hotel-operations/` and `knowledge/hotel-operations/`. The build uses `hotel-agents/` and `knowledge/hotel/`; ADR-003 was amended on 2026-12-14 to say so.
 
 ## Prompt-injection defences (OWASP LLM01, LLM06; [research/owasp-security.md](research/owasp-security.md))
 
@@ -132,7 +132,7 @@ Prompt caching of the static prefix would lower these figures. Sonnet cache read
 
 ## Validation
 
-`python3 scripts/validate_hotel_agents.py --self-test` checks the registry, the tool catalog (including `rpc_args` against the SQL function signatures), the prompts and the 27 example cases. It then breaks a temporary copy on purpose (a GitHub tool, a write tool without approval, a PII tool on Housekeeping, a wrong model, a missing prompt rule, bad example args, a wrong RPC parameter name) and shows that every fault is detected. The example cases check the contract: the tool exists, the agent has it, the args match the schema, and the approval flag is correct. They do **not** evaluate live model behaviour, which needs the runtime and an API key.
+`python3 scripts/validate_hotel_agents.py --self-test` checks the registry, the tool catalog (including `rpc_args` against the SQL function signatures), the prompts and the 38 example cases. It then breaks a temporary copy on purpose (a GitHub tool, a write tool without approval, a PII tool on Housekeeping, a wrong model, a missing prompt rule, bad example args, a wrong RPC parameter name) and shows that every fault is detected. The example cases check the contract: the tool exists, the agent has it, the args match the schema, and the approval flag is correct. They do **not** evaluate live model behaviour, which needs the runtime and an API key.
 
 ## Open items
 

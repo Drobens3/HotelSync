@@ -253,7 +253,7 @@ The owner asked for speed, so Kai ran Phases 4–7 as one programme. Their work 
     - `check_in`, which posts the nightly charges and opens the folio.
     - `check_out`, which requires a zero balance.
     - `mark_no_show`.
-  - **Append-only folio ledger:** `get_folio`, `post_charge`, `record_payment`, `record_refund`, `adjust_folio`. Money is in integer minor units. Runs of 13 or more digits are refused, so card numbers cannot be stored.
+  - **Append-only folio ledger:** `get_folio`, `post_charge`, `record_payment`, `record_refund`, `adjust_folio`. Money is in integer minor units. Runs of 13 or more digits are refused, so card numbers cannot be stored. *(Phase 10: the RPC check was strengthened to catch other separators and CVV patterns; see the Phase 10 report.)*
   - **Housekeeping:** room status changes and cleaning tasks (create/start/complete). Check-out creates a cleaning task.
   - **Screens:** Front Desk (arrivals, in-house, departures), Reservations (list/search, new reservation through an availability search, detail with actions and folio), Guests, Housekeeping, and Rooms with status control. Each screen is guarded by role.
   - **Open-Meteo:** `GET /api/weather?property_id=`, called server-side with caching, validation and timeouts. The dashboard Weather card carries the "Weather data by Open-Meteo.com" attribution.
@@ -664,8 +664,8 @@ None. Nothing is deployed. The Phase 8 owner actions are still outstanding. Phas
 - **ADR-017 Accepted** (owner, 2026-12-14): free in-app scope. Amended after implementation by Rowan.
 - **ADR-018 Proposed:** payments, subscriptions and channel integrations are deferred. Each part needs owner approval, Vera's review and its own ADR.
 - **Pending owner decision:** a same-organization member-directory RPC, so staff names show instead of `Role ·1234`.
-- **ADR-003 paths:** already amended (2026-12-14) to say the build uses `hotel-agents/` and `knowledge/hotel/`. The open-item note in AI_AGENTS.md is stale and is removed in this phase.
-- **Open documentation item (DATABASE.md, not edited by Echo):** its "Validation" section says 27 example cases. `validate_hotel_agents.py` reports 38.
+- **ADR-003 paths:** already amended (2026-12-14) to say the build uses `hotel-agents/` and `knowledge/hotel/`. The stale open-item note in AI_AGENTS.md was replaced in this phase.
+- **Example-case count:** the "Validation" text (in AI_AGENTS.md) said 27 example cases; corrected to 38, matching `validate_hotel_agents.py`.
 
 ### Required owner actions
 1. Decide on the member-directory RPC (staff names) or keep the short ids.
