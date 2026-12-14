@@ -9,7 +9,7 @@ Demo property: **HotelSync Grand Hotel** (fictional; demo data only, never real 
 
 ## Current phase
 - **Phases 1–2 are complete.** That covers research and the development agent team.
-- **The project is at the mandatory interview stop.** Do **not** implement application features (Phase 3+) until the owner has done the interviews in `docs/INTERVIEWS.md` and explicitly authorized the build.
+- **Phase 3 (application foundation) was authorized by the owner on 2026-12-14** and is in progress. The interview screenshots are still the owner's task (`docs/INTERVIEWS.md`).
 - Status lives in `docs/PROGRESS.md`, `docs/ROADMAP.md` and `docs/ASSIGNMENT_CHECKLIST.md`.
 
 ## Two separate agent systems
@@ -48,7 +48,7 @@ Demo property: **HotelSync Grand Hotel** (fictional; demo data only, never real 
 - **Reports.** Every phase ends with a report: completed work, files, agents, parallel waves, handoffs, peer reviews, tests, commit, deployment, limitations, decisions, owner actions, next phase.
 
 ## Architecture
-The target is ADR-002 to ADR-009; ADR-002 (frontend framework) is pending the interview.
+See `docs/ARCHITECTURE.md` and ADR-001 to ADR-013. ADR-002 (Vite + React SPA) is accepted.
 - **Frontend:** static SPA on Netlify with PWA manifest + service worker. The service worker never caches `/api/*` or authenticated data.
 - **Backend:** Netlify Functions in TypeScript (`netlify/functions`). Long Claude calls run as background functions.
 - **Auth and data:**
@@ -101,6 +101,12 @@ python3 scripts/build_skills_matrix.py --check      # regenerate without --check
 python3 scripts/run_knowledge_examples.py           # runs all 36 examples, records real output
 python3 scripts/validate_docs.py
 python3 scripts/check_required_files.py
+
+# App (repo root)
+export DO_NOT_TRACK=1; npx supabase start -x realtime,storage-api,imgproxy,studio,edge-runtime,logflare,vector,supavisor,postgres-meta
+scripts/local-env.sh            # writes git-ignored .env.local from the local stack
+npm run dev                     # Vite dev server
+npm test && npm run typecheck && npm run build
 
 # Legacy prototype
 cd backend && pytest && ruff check .

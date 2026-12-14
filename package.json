@@ -1,0 +1,45 @@
+{
+  "name": "hotelsync",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "HotelSync — AI-first multi-tenant hotel PMS (Vite SPA + Netlify Functions + Supabase)",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.app.json --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.functions.json --noEmit",
+    "test": "vitest run",
+    "test:db": "bash supabase/tests/run.sh",
+    "e2e": "playwright test --trace off"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^7.0.0",
+    "@playwright/test": "1.63.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "supabase": "3.6.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

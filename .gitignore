@@ -31,3 +31,9 @@ blob-report/
 
 # Local service dumps
 dump.rdb
+
+# Vite / Netlify / Supabase local
+dist/
+.netlify/
+supabase/.temp/
+supabase/.branches/

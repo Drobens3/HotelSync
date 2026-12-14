@@ -17,9 +17,9 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
   - The Python backend is kept unchanged in `backend/` as a reference implementation. Its domain logic (schema, constraints, RBAC, metrics, seed) is ported, not discarded.
 - **Consequences:** The Python tests stop guarding production code. Their scenarios are re-implemented as SQL/RLS tests and Playwright tests. Redis-based rate limiting is replaced by a Postgres fixed-window counter.
 
-## ADR-002 — Frontend framework: Vite + React SPA (proposed)
+## ADR-002 — Frontend framework: Vite + React SPA
 
-- **Status:** Proposed — to be confirmed with Rowan (software-architect) during the interview stage.
+- **Status:** Accepted on 2026-12-14. The owner authorized Phase 3 ("go ahead with phase 3") after this recommendation was presented. The recommended option (B) was adopted as the default; the owner can still reverse it.
 - **Context:** The prototype frontend is Next.js 16 (App Router). Netlify supports Next.js through its adapter, but SSR routes run as functions. That consumes function invocations on the Free plan and complicates the service worker and offline shell. The assignment's preferred stack is "Vite or an existing Netlify-compatible frontend framework". The required repository layout puts `src/`, `public/manifest.webmanifest`, `package.json`, and `netlify/functions/` at the root.
 - **Options:**
   - (A) Keep Next.js on Netlify.
@@ -94,3 +94,38 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
   - official documentation sites: Netlify, Supabase, GitHub Docs, MDN, Playwright, OWASP, and the Vibe Coding API directory
 
   No other hosts were added.
+
+## ADR-010 — Local Supabase stack for real auth and RLS tests
+
+- **Status:** Accepted (2026-12-14).
+- **Context:** No hosted Supabase project is connected yet, and secrets must not be pasted into chat. Mocked authentication would not prove RLS or Auth behaviour.
+- **Decision:**
+  - Run the official local stack (`supabase start`, CLI 3.6.0, pinned as a devDependency) in Docker, with Postgres, GoTrue Auth, PostgREST, Kong and Mailpit.
+  - SQL security tests and Playwright end-to-end tests run against it.
+  - In the cloud container, images were pulled from Docker Hub, because the ECR blob CDN is not on the network allowlist.
+- **Consequences:**
+  - Tests exercise real Supabase Auth (sign-up, email confirmation through Mailpit, sign-in) and real RLS.
+  - Google sign-in can only be tested up to the redirect to Google; the full Google flow needs the owner's Google Cloud credentials in the hosted project.
+
+## ADR-011 — No Supabase secret / service-role key in the application runtime
+
+- **Status:** Accepted (2026-12-14).
+- **Decision:**
+  - Browser and Netlify Functions use the publishable key plus the signed-in user's JWT, so RLS always applies.
+  - Privileged operations (creating an organization, seeding demo data) are `security invoker` RPC wrappers in `public` that call `security definer` implementations in the non-exposed `private` schema, with explicit `auth.uid()` checks and audit logs.
+- **Consequences:** No secret key needs to be stored in Netlify for Phases 3–4. If a later feature truly needs one, it requires a new ADR and Vera's review.
+
+## ADR-012 — Demo data is created per tenant, on request
+
+- **Status:** Accepted (2026-12-14).
+- **Decision:**
+  - The fictional "HotelSync Grand Hotel" is not a shared tenant.
+  - `create_organization(..., p_with_demo_data => true)` seeds the demo property into the caller's own new organization: 150 rooms, room types, fictional guests and reservations around the current date.
+  - A user may create at most 3 organizations.
+- **Consequences:** Every demo user gets an isolated hotel, and the demo also demonstrates tenant isolation. Demo data uses fictional names and `example.com` addresses only.
+
+## ADR-013 — AI spending caps (pending owner confirmation)
+
+- **Status:** Proposed. Phase 3 makes no AI calls.
+- **Decision:** The proposed defaults are $5/day for development agents and $2/day for hotel agents, configurable through `AI_DAILY_BUDGET_USD_*` environment variables.
+- **Next step:** The owner confirms or changes these before Phase 5 enables any AI calls.
