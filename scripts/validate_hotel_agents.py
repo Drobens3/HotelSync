@@ -201,11 +201,18 @@ def check_argument_aware_approval(tools, root, E):
             E(f"SQL: the latest private.{fn} does not reserve the hotel-proposal: idempotency key prefix")
     if "create_hotel_proposal_impl" in text:
         last = re.findall(r"function\s+private\.create_hotel_proposal_impl\s*\(\s*p_.*?end \$\$;", text, re.S | re.I)[-1:]
-        # Vera F2: the arguments are checked value by value and key by key (an escaped newline hid digits in the json text)
-        if not last or "jsonb_has_card_text(p_args" not in last[0] or "p_args::text" in re.sub(r"octet_length\(p_args::text\)", "", last[0]):
-            E("SQL: the latest create_hotel_proposal_impl does not walk every string value and key of the arguments for card-like text")
-        elif "lower-case UUIDs" not in last[0]:
-            E("SQL: the latest create_hotel_proposal_impl does not refuse upper-case UUIDs in the arguments (Vera F1)")
+        # Vera F2 + R1: the walk (real string text and numbers) AND the whole document text, plus the summary
+        body = re.sub(r"octet_length\(p_args::text\)", "", last[0]) if last else ""
+        if not last or "jsonb_has_card_text(p_args" not in body or "looks_like_card_number(p_args::text)" not in body or "looks_like_card_number(p_summary)" not in body:
+            E("SQL: the latest create_hotel_proposal_impl must check jsonb_has_card_text(p_args), looks_like_card_number(p_args::text) and the summary for card-like text (Vera F2, R1)")
+        elif "lower-case UUIDs" not in last[0] or "regexp_matches(p_args::text" not in last[0]:
+            E("SQL: the latest create_hotel_proposal_impl does not refuse upper-case UUIDs anywhere in the arguments (Vera F1, I-1)")
+    last = re.findall(r"create\s+(?:or\s+replace\s+)?function\s+private\.assert_hotel_proposal_key\s*\(.*?end \$\$;", text, re.S | re.I)[-1:]
+    if last and "nullif(btrim(r.args ->> o.key)" not in last[0]:
+        E("SQL: the latest assert_hotel_proposal_key does not compare every passed field strictly, absent meaning null (Vera R2)")
+    last = re.findall(r"function\s+private\.record_inventory_movement_impl\s*\(\s*p_.*?end \$\$;", text, re.S | re.I)[-1:]
+    if last and "'note', v_note" not in last[0]:
+        E("SQL: the latest record_inventory_movement_impl does not match the note under the reserved key (Vera R2)")
     last = re.findall(r"function\s+private\.reject_hotel_proposal_impl\s*\(\s*p_.*?end \$\$;", text, re.S | re.I)[-1:]
     if last and "can_approve_hotel_proposal" not in last[0]:
         E("SQL: the latest reject_hotel_proposal_impl does not use the argument-aware private.can_approve_hotel_proposal (Vera F3)")
@@ -394,6 +401,9 @@ def self_test():
         mig.write_text(mtext)
         # Vera F1-F3 / I-c: the re-review migration loses the value-by-value card check, the reject rule and the unit cost rule
         mig4 = tmp / "supabase/migrations/20261220000004_phase10_rereview_fixes.sql"
+        mig5 = tmp / "supabase/migrations/20261220000005_phase10_final_fixes.sql"
+        mig5.write_text(mig5.read_text().replace("private.looks_like_card_number(p_args::text) or private.jsonb_has_card_text(p_args)", "private.jsonb_has_card_text(p_args)")
+                        .replace("nullif(btrim(r.args ->> o.key), '')", "btrim(r.args ->> o.key)"))
         m4 = (mig4.read_text().replace("private.jsonb_has_card_text(p_args)", "private.looks_like_card_number(p_args::text)")
               .replace("or private.can_approve_hotel_proposal(r.organization_id, r.tool, r.args)", "or private.can_approve_hotel_tool(r.organization_id, r.tool)")
               .replace("perform private.assert_hotel_proposal_key(p_key, it.organization_id", "perform null::text, it.organization_id")

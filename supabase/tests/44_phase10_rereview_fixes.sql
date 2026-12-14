@@ -62,7 +62,7 @@ select t.ok('F2: jsonb walk: tab', private.jsonb_has_card_text(jsonb_build_objec
 select t.ok('F2: jsonb walk: nested object', private.jsonb_has_card_text('{"a":{"b":["x",{"c":"4111 1111 1111 1111"}]}}'::jsonb));
 select t.ok('F2: jsonb walk: an object key', private.jsonb_has_card_text(jsonb_build_object(E'4111\n1111\n1111\n1111', 'x')));
 select t.ok('F2: jsonb walk: a cvv in a value', private.jsonb_has_card_text('{"note":"cvv 123"}'::jsonb));
-select t.ok('F2: jsonb walk: clean document', not private.jsonb_has_card_text(jsonb_build_object('title', E'Call +1 555 123 4567\nroom 101', 'n', 12345678901234567, 'ok', true, 'list', jsonb_build_array('a', 2, null), 'id', 'f47ac10b-58cc-4372-a567-0e02b2c3d479')));
+select t.ok('F2: jsonb walk: clean document (a 12-digit number is fine; 13 to 19 digits are refused since 0005)', not private.jsonb_has_card_text(jsonb_build_object('title', E'Call +1 555 123 4567\nroom 101', 'n', 123456789012, 'ok', true, 'list', jsonb_build_array('a', 2, null), 'id', 'f47ac10b-58cc-4372-a567-0e02b2c3d479')));
 select t.ok('F2: jsonb walk: scalars and null', not private.jsonb_has_card_text('"hello"'::jsonb) and not private.jsonb_has_card_text('null'::jsonb) and not private.jsonb_has_card_text('[]'::jsonb));
 select t.as_user(t.u(1));
 select t.throws('F2: create_hotel_proposal refuses newline-separated digits', format($$select public.create_hotel_proposal(%L, 'create_work_order',

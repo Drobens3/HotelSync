@@ -30,6 +30,7 @@ Owner: Vera (security-engineer). The Phase 3 baseline was reviewed on 2026-12-14
 | 2026-12-14 | Vera | Phase 10, first pass: operations migration (work orders, inventory ledger, shifts, forecast, analytics), 12 new hotel-agent tools, ADR-018 | **GO with conditions.** 0 critical/high/medium, 6 low (P10-L1–L6), 1 info (P10-I1). Verified OK by rolled-back probes: tenant isolation of every new RPC, private helpers not client-callable, append-only stock ledger (incl. TRUNCATE), unit costs hidden from housekeeping, pinned agent args |
 | 2026-12-14 | Vera | Phase 10 re-review: fixes for P10-L1–L5/I1 and the Phase 10 UI | **GO with conditions.** Fixes hold; UI clean (plain-text rendering, no costs to housekeeping, role gating matches the database). New lows P10-F1–F3, info P10-Ia–Ic |
 | 2026-12-14 | Vera | Phase 10 final re-check: fixes for P10-F1–F3, Ib, Ic | **GO with conditions.** Reject authorization, revokes and the card walker sound (walker bounded by the 4,000-byte args cap). New lows P10-R1 (regression), P10-R2; info P10-I-1 |
+| 2026-12-14 | Vera | Phase 10 final check of `20261220000005` (R1, R2, I-1) | **GO for Phase 10.** All three fixed; `post_entry` and the stock-movement function changed only in the intended argument (body diffs); no regression of earlier fixes. Residuals N1 (low, documented) and N2 (info, fails closed) |
 
 ### Phases 4–7 findings and status
 | # | Finding | Status |
@@ -79,9 +80,9 @@ IDs carry a `P10-` prefix so they do not clash with the Phases 4–7 IDs above. 
 | P10-F2 | A card number split by line breaks or tabs passed the proposal check | **Fixed:** keys and string values are checked as real text (`private.jsonb_has_card_text`) |
 | P10-F3 | Reject was allowed more widely than approve (a veto on the workflow) | **Fixed:** reject only for the creator, owner/manager or an eligible approver; the API returns `can_reject` and the UI follows it |
 | P10-Ia/Ib/Ic | Undetected card formats (documented under P10-L3); two helpers executable by clients; approver could post different text under their reserved key | **Ib fixed** (revoked); **Ic** tightened, completed in P10-R2 |
-| P10-R1 | Regression from F2: card numbers stored as JSON numbers were accepted again | **Fix in progress** (migration `20261220000005`) |
-| P10-R2 | Reserved-key matching only compared fields the proposal carried; `note` was not compared | **Fix in progress** (migration `20261220000005`) |
-| P10-I-1 | Upper-case UUIDs nested or in other forms were not refused at creation (execution still refused them) | **Fix in progress** (migration `20261220000005`) |
+| P10-R1 | Regression from F2: card numbers stored as JSON numbers were accepted again | **Fixed** (`20261220000005`): the proposal check runs on the whole document text and on every key, string and number; test 45. **Remaining (N1, low):** separate short strings or nested arrays of short numbers that together form a card number are not detected; the runtime schemas reject such shapes |
+| P10-R2 | Reserved-key matching only compared fields the proposal carried; `note` was not compared | **Fixed** (`20261220000005`): strict match (absent means null) for charge description, payment reference and stock note. The payment description is server-built from the matched method, so it is not compared (reviewed as sound) |
+| P10-I-1 | Upper-case UUIDs nested or in other forms were not refused at creation (execution still refused them) | **Fixed** (`20261220000005`): any hyphenated upper-case UUID anywhere in the args is refused (a pasted one in a note too). **N2 (info, fails closed):** a hyphenless upper-case UUID passes creation, but the runtime UUID check requires hyphens and execution refuses it |
 
 ## Open items
 - **Before the first hosted deploy:**
