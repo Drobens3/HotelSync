@@ -4,8 +4,8 @@ Owner of this document: Finn (netlify-engineer). Rewritten 2026-12-14.
 
 **Status (2026-12-14): deployment in progress.**
 - Netlify site created by the owner: **https://hotelsyncio.netlify.app** (project `hotelsyncio`, connected to GitHub, deploys `main`). The first build (`de3f16c`) was published before the environment variables existed, so it shows the "not configured" screen; the owner then added the four section-A variables.
-- Supabase project created by the owner: `https://psdvamseszdenssiobxb.supabase.co` (Free). Verified from the session: Auth answers (HTTP 200); the HotelSync migrations were **not yet applied** (`list_organization_members` not found).
-- Remaining owner steps: 4 (push the migrations), 6 (Auth URLs for `https://hotelsyncio.netlify.app`), 8–12. Google OAuth not configured.
+- Supabase project created by the owner: `https://psdvamseszdenssiobxb.supabase.co` (Free). On 2026-12-14 the session applied all 22 migrations unchanged, in order, through the Supabase Management API (recorded in `supabase_migrations.schema_migrations`). Verified: 24 public tables, all with RLS; 48 public functions; the profile trigger is on `auth.users`; no users and no super_admin yet. Anonymous RPC calls are refused with 42501.
+- Auth URLs set by the session: Site URL `https://hotelsyncio.netlify.app`, redirect `https://hotelsyncio.netlify.app/auth/callback`. Remaining owner steps: 8–12 (sign up, promote the one super_admin, sign in). Google OAuth not configured.
 
 Everything below was checked against the code, the local build and the vendors' documentation (retrieved 2026-12-14). Section "What is not verified" at the end lists the gaps.
 
