@@ -6,7 +6,9 @@
 - [ASSIGNMENT_CHECKLIST.md](ASSIGNMENT_CHECKLIST.md) — every university requirement with evidence
 - [DECISIONS.md](DECISIONS.md) — architecture decision records (ADRs)
 - [INTERVIEWS.md](INTERVIEWS.md) — **mandatory pre-build agent interview prompts**
-- [DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md) — screenshots to capture for submission
+- [DEMO_SCRIPT.md](DEMO_SCRIPT.md) — 12–15 minute presenter script: timings, requirement numbers, Plan B for each hosted, key or token step
+- [DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md) — screenshots to capture for submission, and how to run the demo locally
+- [COLLABORATION.md](COLLABORATION.md) — how the team worked in Phases 1–8: agents, waves, handoffs, reviews, corrections, interruptions
 - [ENVIRONMENT.md](ENVIRONMENT.md) — environment variables and manual service setup
 
 ## Development agent team (Team A)
@@ -36,9 +38,12 @@
 - [API.md](API.md) — Netlify Functions and RPC reference
 - [SECURITY.md](SECURITY.md) — controls, review log, open items
 - [DEPLOYMENT.md](DEPLOYMENT.md) — Netlify and hosted Supabase setup (owner steps)
+- [AI_AGENTS.md](AI_AGENTS.md) — Team B hotel operations agents (registry, tools, runtime, safety model, costs)
+- [AGENT_CONSOLE.md](AGENT_CONSOLE.md) — Development Agent Console (`/agents`): flow, approval, commit, limits
 
-## Planned documents
-- [AI_AGENTS.md](AI_AGENTS.md) — Team B hotel operations agents (registry, tools, runtime design, costs)
+## Evidence
+- [evidence/interviews/](evidence/interviews/) — saved pre-build interview answers (Rowan, Miles, Vera, Pip, Ellis)
+- [evidence/local-demo/README.md](evidence/local-demo/README.md) — local screenshots index (Phase 9, in progress)
 
 ## Validation scripts
 - `python3 scripts/validate_agents.py` — agents, skills and knowledge folder structure
@@ -46,4 +51,7 @@
 - `python3 scripts/run_knowledge_examples.py [agent-id]` — run the worked examples and record real results
 - `python3 scripts/validate_docs.py [--external]` — internal Markdown links
 - `python3 scripts/check_required_files.py` — required assignment paths
+- `python3 scripts/validate_hotel_agents.py` — Team B registry, tools and prompts against the SQL signatures
+- `python3 scripts/check_netlify_toml.py` — CSP, header and redirect rules in `netlify.toml`
+- `node scripts/verify_deploy.mjs <url>` — read-only post-deploy smoke check (run after the owner's deploy)
 - `knowledge/security-engineer/examples/02-secret-scan/secret_scan.py` — secret scan before committing

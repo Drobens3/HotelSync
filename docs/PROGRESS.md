@@ -352,7 +352,7 @@ These are on `claude/wizardly-newton-irlke2`; GitHub confirmed each push.
 2. Hosted Supabase and Netlify setup ([DEPLOYMENT.md](DEPLOYMENT.md)):
    - set `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_OWNER`/`REPO`/`BRANCH` and, optionally, the Netlify deploy-status variables in the **Netlify UI**. Never paste them into chat;
    - run the super-admin promotion once.
-3. Confirm the AI daily caps (ADR-013, still *Proposed*): $5/day for development agents and $2/day for hotel agents.
+3. ~~Confirm the AI daily caps~~: **decided** in Phase 8. The owner chose US$0.50/day for development agents and US$0.25/day for hotel agents, with live AI off by default (ADR-013).
 4. ~~Authorize merging into `main`~~: **done.** The owner said "yes merge to main", and `main` was fast-forwarded to `b4f275e`, confirmed by GitHub. Netlify production deploys can now follow `main` once the site is connected.
 
 ### Next phase
@@ -409,7 +409,7 @@ Usage-limit and stop-hook interruptions: the work in progress was pushed as labe
   - **F5 (low):** the 3-characters-per-token estimate. Documented trade-off.
   - **F6 (low):** the owner's SQL-editor secret paste. A DEPLOYMENT/manual note was added.
   - **F7 (info):** the JWT role check. Fixed.
-- **Vera, re-review (wave 4): GO with condition C4.**
+- **Vera, re-review (after wave 3): GO with condition C4.**
   - C1–C3, F4 and F7 are fixed. She verified them with rolled-back DB probes: 61st reservation refused, cross-tenant settle refused, double settle refused, reserve payload rejected as a settle, platform and org caps enforced, old functions gone.
   - F5 is accepted as documented.
   - **New F8 (medium):** an allow-listed `*.test.tsx` would run under `npm test`. **Fixed by Kai in this push:**

@@ -36,7 +36,7 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
 - **Status:** Accepted.
 - **Decision:**
   - **Team A (Software Development Agents)** are Claude Code project subagents in `.claude/agents/` with knowledge in `knowledge/<agent-id>/`. They are reachable in the deployed app only through the super-admin **Development Agent Console** (`/agents`).
-  - **Team B (Hotel Operations Agents)** are runtime agents defined in `src/agents/hotel-operations/` with knowledge in `knowledge/hotel-operations/<agent-id>/`. They are available to hotel staff through `/hotel-agents`, according to RBAC.
+  - **Team B (Hotel Operations Agents)** are runtime agents defined in `src/agents/hotel-operations/` with knowledge in `knowledge/hotel-operations/<agent-id>/`. *(Amended 2026-12-14: as built, the definitions live in `hotel-agents/` (registry, tools, prompts) and the knowledge in `knowledge/hotel/`; see [AI_AGENTS.md](AI_AGENTS.md).)* They are available to hotel staff through `/hotel-agents`, according to RBAC.
 - **Constraints:**
   - Hotel agents never receive GitHub or code tools.
   - Development agents never receive guest-record tools. Their repository context excludes seed data and the database.
@@ -45,7 +45,7 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
 ## ADR-004 — The development agent registry is generated from `.claude/agents/`
 
 - **Status:** Accepted.
-- **Decision:** A build step (`scripts/build_dev_agent_registry.mjs`, run as `prebuild`) parses every `.claude/agents/*.md` file. It validates the frontmatter and emits `netlify/generated/dev-agents.json` (kept server-side so prompts stay out of the browser bundle), which contains id, name, model, skills, description, and a hash of the body. The console and Netlify Functions read only this generated registry, which keeps them consistent with the files. CI fails if the registry is stale.
+- **Decision:** A build step (`scripts/build_dev_agent_registry.mjs`, run as `prebuild`) parses every `.claude/agents/*.md` file. It validates the frontmatter and emits `netlify/generated/dev-agents.json` (kept server-side so prompts stay out of the browser bundle), which contains id, name, model, skills, description, and a hash of the body. The console and Netlify Functions read only this generated registry, which keeps them consistent with the files. Because the generator runs as `prebuild`, every Netlify build regenerates the registry, so a deployed registry cannot be stale. *(Amended 2026-12-14: the original text said "CI fails if the registry is stale", but the project has no CI workflow; `prebuild` is the actual guarantee.)*
 
 ## ADR-005 — Model alias mapping
 

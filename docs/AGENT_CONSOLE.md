@@ -144,7 +144,7 @@ Known false positives:
 
 Source: `docs/research/claude-api.md`. The system prompt plus the knowledge pack is about 20–25k characters, roughly 6k tokens.
 
-A typical Opus turn costs about 6k × $4 + 2k × $20 per MTok ≈ **$0.064**. The pre-call check uses a worst case (characters ÷ 3, full `max_tokens`), so the $5/day default allows about 50–70 Opus turns.
+A typical Opus turn costs about 6k × $4 + 2k × $20 per MTok ≈ **$0.064**. The pre-call check uses a worst case (characters ÷ 3, full `max_tokens`), so the US$0.50/day default (ADR-013, the owner's cap) allows about 6–7 Opus turns a day. Each call reserves its worst case (about $0.08 for a full Opus turn) in the database before it is sent, and settles to the real cost afterwards.
 
 Pricing assumptions:
 - Cache writes are counted at 1.25 × input. This is an assumption: the research doc does not give the multiplier.

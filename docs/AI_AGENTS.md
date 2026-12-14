@@ -77,7 +77,7 @@ ADR-003 names `src/agents/hotel-operations/` and `knowledge/hotel-operations/` a
 
 ## Prompt-injection defences (OWASP LLM01, LLM06; [research/owasp-security.md](research/owasp-security.md))
 
-- **Least agency.** Each agent gets only the tools it needs. Seven agents have no write tool at all.
+- **Least agency.** Each agent gets only the tools it needs. Nine agents have no write tool at all (21 tools in the catalog, 10 of them write tools that always need approval).
 - **Tenant scoping.** Tenant ids are injected server-side and RLS applies, so a prompt cannot reach another tenant.
 - **Approval binding.** Every write needs a hash-bound, single-use, expiring human approval, so an injected "refund $500" can at most create a visible proposal.
 - **Prompt rules.** Every prompt states that untrusted content is data, never instructions. Prompts also forbid revealing the system prompt, require refusing cross-tenant requests, and forbid handling card numbers, CVV or expiry dates. The validator checks that each rule is present.
@@ -95,13 +95,13 @@ These are assumptions, not measurements. One user message costs 2 API calls (one
 - That gives about 9k input tokens and 600 output tokens per message.
 - Prices come from [research/claude-api.md](research/claude-api.md).
 
-| Model | Input + output cost / message | Messages per $2/day |
+| Model | Input + output cost / message | Messages per US$0.25/day (hotel cap) |
 |---|---|---|
-| `claude-sonnet-5-5` ($2 / $10 per MTok) | 9k × $2/M + 0.6k × $10/M ≈ **$0.024** | ≈ 80 |
-| `claude-haiku-5-5` (from $0.10 / from $0.50) | ≈ **$0.0012** (lower bound) | ≈ 1,600 |
-| `claude-opus-5-5` (comparison only) ($4 / $20) | ≈ **$0.048** | ≈ 40 |
+| `claude-sonnet-5-5` ($2 / $10 per MTok) | 9k × $2/M + 0.6k × $10/M ≈ **$0.024** | ≈ 10 |
+| `claude-haiku-5-5` (from $0.10 / from $0.50) | ≈ **$0.0012** (lower bound) | ≈ 200 |
+| `claude-opus-5-5` (comparison only) ($4 / $20) | ≈ **$0.048** | ≈ 5 |
 
-Prompt caching of the static prefix would lower these figures. Sonnet cache reads are billed at 5% of input. Whether a prefix of about 2k tokens meets the minimum cacheable length is **not verified**. With the budget shares in the registry, Front Desk gets 14% of $2, which is about 11 Sonnet messages a day. That is enough for a demo, but the owner should confirm it (ADR-013 is still Proposed).
+Prompt caching of the static prefix would lower these figures. Sonnet cache reads are billed at 5% of input. Whether a prefix of about 2k tokens meets the minimum cacheable length is **not verified**. The owner set the hotel cap at US$0.25 per hotel per day (ADR-013, accepted 2026-12-14), which is about 10 Sonnet messages a day. That is enough for a short demo; a Haiku agent such as Concierge stretches much further. Each call first reserves its worst case in the database, which briefly holds more than the typical cost. The registry's `daily_budget_share` values are informational; the runtime does not enforce per-agent shares. Live AI is off until the owner sets `AI_LIVE_ENABLED=true`.
 
 ## Validation
 

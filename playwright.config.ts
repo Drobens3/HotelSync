@@ -23,7 +23,7 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      testIgnore: /(.*\.mobile|pwa)\.spec\.ts/, // pwa.spec.ts runs under playwright.pwa.config.ts
+      testIgnore: /(.*\.mobile|pwa|demo)\.spec\.ts/, // pwa/demo specs run under their own configs (playwright.pwa.config.ts, playwright.demo.config.ts)
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } },
     },
     {

@@ -59,7 +59,7 @@ These are open decisions that need the owner's input before Phase 3 (see `docs/D
 
 1. **ADR-002 — frontend framework.** Port the Next.js prototype to a Vite + React SPA (recommended), or keep Next.js on Netlify?
 2. **ADR-008 — production branch.** Phase 3 needs this development branch merged into `main` before Netlify deploys from `main`. Merging requires your authorization, through a pull request or a direct merge.
-3. **AI spending caps** for the demo (proposed: $5/day for development agents, $2/day for hotel agents).
+3. **AI spending caps** for the demo (proposed: $5/day for development agents, $2/day for hotel agents). *Decided by the owner on 2026-12-14: US$0.50/day for development agents and US$0.25/day for hotel agents, with live AI off by default (ADR-013).*
 
 ## Interview log (filled in by the owner)
 
