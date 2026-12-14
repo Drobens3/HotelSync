@@ -46,9 +46,9 @@ export function Pill({ tone = "neutral", children, icon }: { tone?: keyof typeof
   );
 }
 
-export function DataTable({ caption, children, minWidth = "36rem", testId }: { caption: string; children: ReactNode; minWidth?: string; testId?: string }) {
+export function DataTable({ caption, children, minWidth = "36rem", testId, maxHeightClass }: { caption: string; children: ReactNode; minWidth?: string; testId?: string; maxHeightClass?: string }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-surface" tabIndex={0} role="region" aria-label={`${caption} (scrollable)`}>
+    <div className={clsx("overflow-auto rounded-2xl border border-line bg-surface", maxHeightClass)} tabIndex={0} role="region" aria-label={`${caption} (scrollable)`}>
       <table className="w-full text-left text-sm" style={{ minWidth }} data-testid={testId}>
         <caption className="sr-only">{caption}</caption>
         {children}
