@@ -13,7 +13,9 @@ Never paste secret values into Claude chat, issues or commits. The repository ha
 | `GITHUB_TOKEN` | **Yes** | Netlify env, secret | Functions only | Commit approved console proposals |
 | `GITHUB_OWNER` / `GITHUB_REPO` / `GITHUB_BRANCH` | No | Netlify env | Functions | Target repository/branch (`Drobens3` / `HotelSync` / `main`) |
 | `NETLIFY_SITE_ID` / `NETLIFY_API_TOKEN` | Token is **secret** | Netlify env (optional) | Functions | Verify deploy status after a commit |
-| `AI_DAILY_BUDGET_CENTS_*` | No | Netlify env (optional) | Functions | Spending guard |
+| `AI_LIVE_ENABLED` | No | Netlify env | Functions | **Live AI switch, off by default.** Claude is called only when this is exactly `true` (ADR-013) |
+| `AI_USAGE_SIGNING_SECRET` | **Yes** | Netlify env, secret, Functions scope; the same value in Supabase Vault via `supabase/manual/set-ai-usage-signing-secret.sql` | Functions + database | Signs AI usage records (ADR-016). If it is missing, AI stays off |
+| `AI_DAILY_BUDGET_CENTS_DEV_AGENTS` / `AI_DAILY_BUDGET_CENTS_HOTEL_AGENTS` / `AI_PLATFORM_DAILY_BUDGET_CENTS_HOTEL_AGENTS` | No | Netlify env (optional) | Functions | Daily caps in cents. Defaults: 50 / 25 per hotel / 25 for all hotels together |
 
 Notes from research (`docs/research/netlify.md`):
 - Variables declared in `netlify.toml` do **not** reach Functions — set them in the Netlify UI/CLI.

@@ -2,10 +2,12 @@
 // Every handler: authenticate (JWT) → load platform role from the DB → authorize → validate → execute → audit
 // (audit rows are written by the definer RPCs) → respond. Thin Netlify wrappers live in netlify/functions/dev-*.mts.
 // Owner: Nova. Mandatory reviewers: Vera (security), Quinn (QA).
+import { AI_DISABLED_MESSAGES, aiDisabledReason } from "../aiGate.ts";
 import { requireUser } from "../auth.ts";
 import { errorResponse, HttpError, json, methodNotAllowed, requestIdOf } from "../http.ts";
 import { validatePath } from "../allowlist.ts";
 import { findSecrets } from "./secrets.ts";
+import { checkContentSafety, isExecutableCode } from "./codeSafety.ts";
 import { getAgent, listAgents, publicAgent } from "./registry.ts";
 import { getAnthropicConfig, getDevBudgetMicroUsd, getGitHubConfig, getNetlifyApiConfig, publicConfig, type GitHubConfig } from "./config.ts";
 import { buildClaudeRequest, callClaude, MAX_TOKENS, type ChatTurn } from "./claude.ts";
@@ -26,7 +28,7 @@ export interface Deps {
 /** requireUser (JWT verified) + platform role read from the database on EVERY request. */
 export async function authenticateSuperAdmin(req: Request): Promise<DevAuth> {
   const { userId, supabase } = await requireUser(req);
-  const store = new SupabaseDevStore(supabase);
+  const store = new SupabaseDevStore(supabase, userId);
   if (!(await store.isSuperAdmin(userId))) throw new HttpError(403, "forbidden", "Super administrator only");
   return { userId, store };
 }
@@ -71,7 +73,7 @@ function proposalIdFrom(req: Request): string {
 }
 
 const aiNotConfigured = () =>
-  new HttpError(503, "ai_not_configured", "AI provider not configured: ANTHROPIC_API_KEY is not set for Netlify Functions. No reply was generated.");
+  new HttpError(503, "ai_not_configured", AI_DISABLED_MESSAGES[aiDisabledReason() ?? "missing_api_key"]);
 const githubNotConfigured = () =>
   new HttpError(503, "github_not_configured", "GitHub is not configured: set GITHUB_TOKEN, GITHUB_OWNER and GITHUB_REPO (and optionally GITHUB_BRANCH) for Netlify Functions. Nothing was committed.");
 
@@ -98,7 +100,8 @@ function publicProposal(p: Omit<ProposalRow, "files" | "canonical_payload">) {
   };
 }
 
-/** Re-checks every file of a stored proposal (allow-list, secrets, sizes). Returns problems. */
+/** Re-checks every file of a stored proposal (allow-list, secrets, sizes, content security rules). Returns problems.
+ * Runs on the detail view, before the approval is consumed and again on the exact approved payload. */
 function revalidateFiles(files: CanonicalFile[]): string[] {
   const errs: string[] = [];
   if (!Array.isArray(files) || files.length === 0 || files.length > LIMITS.files) return ["invalid file list"];
@@ -108,6 +111,7 @@ function revalidateFiles(files: CanonicalFile[]): string[] {
     if (f.action !== "create" && f.action !== "update") errs.push(`${f.path}: invalid action`);
     if (typeof f.content !== "string" || Buffer.byteLength(f.content, "utf8") > LIMITS.fileBytes) errs.push(`${f.path}: invalid content`);
     else if (findSecrets(f.content).length) errs.push(`${f.path}: secret-like content`);
+    else if (v === "ok") errs.push(...checkContentSafety(f.path, f.content));
   }
   return errs;
 }
@@ -124,6 +128,14 @@ export const handleAgents: Handler = async (req, deps) => {
 };
 
 // ------------------------------------------------------------------ POST /api/dev-agents/chat
+/**
+ * Vera L5: repository text is untrusted. Neutralise anything that looks like an opening or closing
+ * <untrusted_...> wrapper tag (any case, optional whitespace / slash) so a file cannot end its wrapper early or
+ * open a fake one. Same character substitution as the hotel side (netlify/lib/hotelAgents: '<' → '‹'), but
+ * applied only to wrapper-like tags: replacing every '<' would corrupt the TSX the model must reproduce in full.
+ */
+export const defangRepositoryText = (s: string): string => s.replace(/[<\uFF1C\uFE64](?=\s*\/?\s*[\w-]*untrusted)/gi, "‹");
+
 async function repoContext(gh: GitHubClient, head: string, message: string): Promise<string> {
   const mentioned = [...new Set(message.match(/[\w./-]+\.(?:tsx|md|json)\b/g) ?? [])].filter((p) => validatePath(p) === "ok").slice(0, CONTEXT_FILES);
   const parts: string[] = [];
@@ -132,7 +144,7 @@ async function repoContext(gh: GitHubClient, head: string, message: string): Pro
       const f = await gh.getFile(p, head);
       parts.push(
         f
-          ? `<untrusted_repository_file path="${p}" commit="${head}">\n${f.content.slice(0, CONTEXT_FILE_CHARS)}\n</untrusted_repository_file>`
+          ? `<untrusted_repository_file path="${p}" commit="${head}">\n${defangRepositoryText(f.content.slice(0, CONTEXT_FILE_CHARS))}\n</untrusted_repository_file>`
           : `<untrusted_repository_file path="${p}" commit="${head}" exists="false"></untrusted_repository_file>`,
       );
     } catch {
@@ -242,10 +254,10 @@ export const handleChat: Handler = async (req, deps, requestId) => {
         expires_at: created.expires_at,
         status: "pending",
         base_commit_sha: canonical.base_commit_sha,
-        files: files.map((f) => ({ path: f.path, action: f.action, bytes: Buffer.byteLength(f.content, "utf8") })),
+        files: files.map((f) => ({ path: f.path, action: f.action, bytes: Buffer.byteLength(f.content, "utf8"), executable_code: isExecutableCode(f.path) })),
       };
     } else {
-      errs = errs.slice(0, 20);
+      errs = errs.slice(0, 30);
       rejected = errs;
     }
   }
@@ -306,6 +318,7 @@ export const handleProposals: Handler = async (req, deps) => {
       action: f.action,
       base_sha: f.base_sha,
       bytes: Buffer.byteLength(f.content, "utf8"),
+      executable_code: isExecutableCode(f.path),
       base_available: baseAvailable || f.action === "create",
       diff: unifiedDiff(f.action === "create" || !baseAvailable ? null : base, f.content, f.path),
     });

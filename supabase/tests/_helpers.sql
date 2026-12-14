@@ -94,3 +94,23 @@ create function t.run(p_sql text) returns void language plpgsql as $$
 begin
   execute p_sql;
 end $$;
+
+-- Signed AI usage (migration 20261219000001). The test secret exists only inside the rolled-back transaction.
+create function t.set_signing_secret() returns void language plpgsql as $$
+begin
+  perform vault.create_secret('test-signing-secret-0123456789abcdef-sql', 'ai_usage_signing_secret', 'test only');
+end $$;
+create function t.sign(p_payload text, p_secret text default 'test-signing-secret-0123456789abcdef-sql') returns text language sql as $$
+  select encode(extensions.hmac(convert_to(p_payload, 'UTF8'), convert_to(p_secret, 'UTF8'), 'sha256'), 'hex');
+$$;
+create function t.usage_payload(p_kind text, p_org uuid, p_agent text, p_model text, p_in int, p_out int, p_cost bigint,
+  p_issued timestamptz default now(), p_user uuid default null, p_nonce uuid default gen_random_uuid()) returns text language sql as $$
+  select jsonb_build_object('v', 1, 'kind', p_kind, 'organization_id', p_org, 'user_id', coalesce(p_user, auth.uid()),
+    'agent_id', p_agent, 'model', p_model, 'input_tokens', p_in, 'output_tokens', p_out, 'cost_usd_micros', p_cost,
+    'nonce', p_nonce, 'issued_at_ms', (extract(epoch from p_issued) * 1000)::bigint)::text;
+$$;
+create function t.record_usage(p_kind text, p_org uuid, p_agent text, p_model text, p_in int, p_out int, p_cost bigint) returns uuid language plpgsql as $$
+declare v text := t.usage_payload(p_kind, p_org, p_agent, p_model, p_in, p_out, p_cost);
+begin
+  return public.record_ai_usage_signed(v, t.sign(v));
+end $$;

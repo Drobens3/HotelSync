@@ -1,4 +1,4 @@
--- Vera's Phases 4-7 review: M2 (usage recording bounds + rate limit), M3 (audit log visibility), L2 (inspect task).
+-- Vera's Phases 4-7 review: M3 (audit log visibility), L2 (inspect task). M2: see 15_signed_ai_usage.sql.
 begin;
 \i _helpers.sql
 select t.mk_user(t.u(1), 'rv-owner@example.test');
@@ -21,15 +21,7 @@ select t.q_eq('housekeeping reads 0 audit rows', $$select count(*)::text from pu
 select t.as_user(t.u(3));
 select t.q_eq('viewer reads 0 audit rows', $$select count(*)::text from public.audit_logs$$, '0');
 
--- ---- M2: per-call bounds, cost/token consistency, rate limit
-select t.as_user(t.u(3));
-select t.throws('viewer cannot record a 100 USD call', format($$select public.record_ai_usage('hotel', %L, 'concierge', 'm', 1000, 100, 100000000)$$, :'org'), 'invalid usage record');
-select t.throws('cost above the per-call hotel cap refused', format($$select public.record_ai_usage('hotel', %L, 'concierge', 'm', 200000, 4096, 500001)$$, :'org'), 'invalid usage record');
-select t.throws('cost inconsistent with tokens refused', format($$select public.record_ai_usage('hotel', %L, 'concierge', 'm', 10, 10, 10000)$$, :'org'), 'invalid usage record');
-select t.throws('output tokens above the hotel limit refused', format($$select public.record_ai_usage('hotel', %L, 'concierge', 'm', 10, 5000, 1)$$, :'org'), 'invalid usage record');
-select t.ok('a plausible record is accepted', public.record_ai_usage('hotel', :'org', 'concierge', 'claude-haiku-5-5', 1000, 100, 200) is not null);
-select public.record_ai_usage('hotel', :'org', 'concierge', 'claude-haiku-5-5', 1000, 100, 200) from generate_series(1, 59);
-select t.throws('61st record within 10 minutes is rate-limited', format($$select public.record_ai_usage('hotel', %L, 'concierge', 'm', 1, 1, 1)$$, :'org'), 'usage rate limit reached');
+-- ---- M2 is now covered by 15_signed_ai_usage.sql (unsigned recording was removed in migration 20261219000001).
 
 -- ---- L2: housekeeping cannot jump a dirty room to inspected through an inspect task
 select t.as_admin();

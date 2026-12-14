@@ -127,7 +127,7 @@ These endpoints serve Team A, the development agents, and only the platform supe
   - `404 conversation_not_found`
   - `413 payload_too_large`
   - `429 budget_exceeded`: checked **before** the call, so Claude is never called.
-  - `503 ai_not_configured`: `ANTHROPIC_API_KEY` is missing.
+  - `503 ai_not_configured`: live AI is switched off (`AI_LIVE_ENABLED` is not `true`, the default), or `ANTHROPIC_API_KEY` / `AI_USAGE_SIGNING_SECRET` is missing. The message says which.
   - `429 ai_rate_limited`
   - `503 ai_unavailable`
   - `504 ai_timeout`
@@ -189,14 +189,15 @@ Every request needs `Authorization: Bearer <Supabase access token>`. The functio
 
 | Method and path | Body / query | Result |
 |---|---|---|
-| `GET /api/hotel-agents?organization_id=` | — | `{role, ai_configured, budget_cents, spent_today_micro_usd, budget_exceeded, agents:[{id,name,title,personality,purpose,model,status,tools:[{name,kind,requires_approval,can_approve}]}], unavailable_agents:[{id,name,title,reason}]}`. Non-members get 404 |
+| `GET /api/hotel-agents?organization_id=` | — | `{role, ai_configured, ai_disabled_reason, budget_cents, spent_today_micro_usd, budget_exceeded, agents:[{id,name,title,personality,purpose,model,status,tools:[{name,kind,requires_approval,can_approve}]}], unavailable_agents:[{id,name,title,reason}]}`. Non-members get 404 |
 | `POST /api/hotel-agents/chat` | `{organization_id, property_id, agent_id, message, conversation_id?, guest_message?}` | `{conversation_id, agent_id, reply, proposals, tool_calls, stop_reason, budget_stopped, usage}` |
 | `GET /api/hotel-agents/proposals?organization_id=` | — | `{proposals:[{id,tool,args,args_sha256,summary,status,expires_at,…,can_approve}]}`. Expired proposals are reported as `expired` |
 | `POST /api/hotel-agents/proposals/:id/approve` | `{sha256}`: the exact `args_sha256` shown | `{proposal, outcome}`. The action runs as the approver |
 | `POST /api/hotel-agents/proposals/:id/reject` | `{}` | `{proposal, outcome:null}` |
 
 **Chat errors:**
-- `503 ai_not_configured`: there is no `ANTHROPIC_API_KEY`.
+- `503 ai_not_configured`: live AI is switched off (the default), or the API key or the usage signing secret is missing. The message says which.
+- `429 budget_exceeded`: also returned when the call's worst-case cost would cross the hotel's cap or the platform-wide hotel cap.
 - `429 budget_exceeded`: the daily cap is reached.
 - `403`: the role may not use this agent.
 - `400 invalid_request`.

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 // @vitest-environment node
 // Hotel operations agent runtime tests.
 //   * Claude is a local MOCK HTTP server (netlify/tests/mockClaude.ts), never the real API.
@@ -30,6 +31,7 @@ vi.mock("@supabase/supabase-js", () => ({
       st.rpcCalls.push({ name, params });
       if (st.rpc[name]) return Promise.resolve(st.rpc[name](params));
       if (name === "ai_spend_today") return Promise.resolve({ data: st.spend, error: null });
+      if (name === "hotel_platform_budget_allows") return Promise.resolve({ data: true, error: null });
       if (name === "create_hotel_agent_conversation") return Promise.resolve({ data: CONV, error: null });
       if (name === "create_hotel_proposal") {
         const p = params as { p_tool: string; p_args: unknown; p_summary: string };
@@ -68,6 +70,8 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_placeholder");
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key-not-real");
   vi.stubEnv("ANTHROPIC_API_URL", mock.url);
+  vi.stubEnv("AI_LIVE_ENABLED", "true"); // MOCKED Claude on 127.0.0.1: the live switch is on only inside tests
+  vi.stubEnv("AI_USAGE_SIGNING_SECRET", "test-signing-secret-0123456789abcdef");
   st.rpcCalls = []; st.rpc = {}; st.spend = 0;
   st.tables = {
     properties: [
@@ -184,7 +188,7 @@ describe("GET /api/hotel-agents", () => {
     expect(body.unavailable_agents.map((a: { id: string }) => a.id)).toContain("billing");
     expect(body.unavailable_agents.map((a: { id: string }) => a.id)).toContain("front-desk");
     expect(body.ai_configured).toBe(true);
-    expect(body.budget_cents).toBe(200);
+    expect(body.budget_cents).toBe(25);
   });
   it("owner sees all 15 and which tools they may approve", async () => {
     const body = await (await list("owner")).json();
@@ -238,16 +242,45 @@ describe("POST /api/hotel-agents/chat: authorization and gates (no Claude call)"
     expect(mock.requests).toHaveLength(0);
   });
   it("budget exceeded -> 429 budget_exceeded BEFORE any Claude call", async () => {
-    st.spend = 2_000_000; // 200 cents default cap
+    st.spend = 250_000; // 25 cents default cap (owner decision)
     await expect(chat({})).rejects.toMatchObject({ status: 429, code: "budget_exceeded" });
     expect(mock.requests).toHaveLength(0);
-    expect(callsOf("record_ai_usage")).toHaveLength(0);
+    expect(callsOf("record_ai_usage_signed")).toHaveLength(0);
+  });
+  it("live AI is OFF by default: without AI_LIVE_ENABLED=true nothing is sent (503), even with a key", async () => {
+    vi.stubEnv("AI_LIVE_ENABLED", "");
+    await expect(chat({})).rejects.toMatchObject({ status: 503, code: "ai_not_configured", message: expect.stringContaining("switched off") });
+    vi.stubEnv("AI_LIVE_ENABLED", "yes"); // only the exact value "true" enables it
+    await expect(chat({})).rejects.toMatchObject({ status: 503 });
+    expect(mock.requests).toHaveLength(0);
+  });
+  it("missing or short AI_USAGE_SIGNING_SECRET -> 503, no Claude call", async () => {
+    vi.stubEnv("AI_USAGE_SIGNING_SECRET", "too-short");
+    await expect(chat({})).rejects.toMatchObject({ status: 503, message: expect.stringContaining("signing") });
+    expect(mock.requests).toHaveLength(0);
+  });
+  it("platform-wide hotel cap refuses before any Claude call; a failing check fails closed", async () => {
+    st.rpc.hotel_platform_budget_allows = () => ({ data: false, error: null });
+    await expect(chat({})).rejects.toMatchObject({ status: 429, code: "budget_exceeded" });
+    st.rpc.hotel_platform_budget_allows = () => ({ data: null, error: { code: "XX000", message: "boom" } });
+    await expect(chat({})).rejects.toMatchObject({ status: 429 });
+    expect(mock.requests).toHaveLength(0);
+  });
+  it("if usage cannot be recorded, the tool loop stops (fail closed)", async () => {
+    st.rpc.record_ai_usage_signed = () => ({ data: null, error: { code: "42501", message: "invalid usage signature" } });
+    mock.queue.push(toolReply("list_rooms", {}, "t1"), textReply("never reached"));
+    const body = await (await chat({})).json();
+    expect(mock.requests).toHaveLength(1);
+    expect(body.reply).toContain("could not be recorded");
   });
   it("budget cap follows AI_DAILY_BUDGET_CENTS_HOTEL_AGENTS", async () => {
     vi.stubEnv("AI_DAILY_BUDGET_CENTS_HOTEL_AGENTS", "50");
     st.spend = 500_000;
     await expect(chat({})).rejects.toMatchObject({ code: "budget_exceeded" });
-    st.spend = 499_999;
+    st.spend = 495_000; // below the cap, but this call's WORST CASE would cross it -> refused before sending
+    await expect(chat({})).rejects.toMatchObject({ code: "budget_exceeded" });
+    expect(mock.requests).toHaveLength(0);
+    st.spend = 300_000;
     mock.queue.push(textReply("ok"));
     expect((await chat({})).status).toBe(200);
   });
@@ -271,7 +304,9 @@ describe("POST /api/hotel-agents/chat: tool loop", () => {
     expect(sent.body.system[1].text).toContain("Signed-in staff role: front_desk");
     expect(sent.body.tools!.map((x) => x.name).sort()).toEqual(["assign_room", "check_in", "check_out", "find_guest", "get_folio", "get_reservation", "list_arrivals", "list_departures", "list_rooms"]);
     for (const tool of sent.body.tools!) expect(Object.keys(tool).sort()).toEqual(["description", "input_schema", "name", "strict"]);
-    expect(callsOf("record_ai_usage")[0].params).toMatchObject({ p_kind: "hotel", p_organization_id: ORG_A, p_agent_id: "front-desk", p_model: "claude-sonnet-5-5", p_input_tokens: 9000, p_output_tokens: 600, p_cost_usd_micros: 24000 });
+    const signed = callsOf("record_ai_usage_signed")[0].params as { p_payload: string; p_signature: string };
+    expect(JSON.parse(signed.p_payload)).toMatchObject({ v: 1, kind: "hotel", organization_id: ORG_A, user_id: "00000000-0000-4000-8000-0000000000a1", agent_id: "front-desk", model: "claude-sonnet-5-5", input_tokens: 9000, output_tokens: 600, cost_usd_micros: 24000 });
+    expect(signed.p_signature).toBe(createHmac("sha256", "test-signing-secret-0123456789abcdef").update(signed.p_payload).digest("hex"));
     expect(body.usage.cost_usd_micros).toBe(24000);
   });
 
@@ -291,7 +326,7 @@ describe("POST /api/hotel-agents/chat: tool loop", () => {
     expect(toolResult.content.endsWith("</untrusted>")).toBe(true);
     expect(toolResult.content.slice(0, -"</untrusted>".length)).not.toContain("</untrusted"); // forged closing tag neutralised
     expect(callsOf("record_hotel_agent_tool_call")[0].params).toMatchObject({ p_tool: "get_dashboard", p_status: "ok" });
-    expect(callsOf("record_ai_usage")).toHaveLength(2);
+    expect(callsOf("record_ai_usage_signed")).toHaveLength(2);
   });
 
   it("WRITE tool never executes: only a pending proposal is created (no check_in RPC call)", async () => {
@@ -385,7 +420,8 @@ describe("POST /api/hotel-agents/chat: tool loop", () => {
   });
 
   it("stops the loop when the budget is used up mid-conversation", async () => {
-    st.spend = 1_999_000;
+    let checks = 0; // platform-wide cap allows the first call, refuses the second
+    st.rpc.hotel_platform_budget_allows = () => ({ data: checks++ === 0, error: null });
     mock.queue.push(toolReply("list_rooms", {}, "t1", { input_tokens: 5000, output_tokens: 500 }), textReply("never reached"));
     const body = await (await chat({})).json();
     expect(mock.requests).toHaveLength(1);
@@ -509,12 +545,21 @@ describe("proposals: approve / reject", () => {
   it("list marks pending-but-past-expiry proposals as expired and computes can_approve from the role", async () => {
     st.tables.hotel_agent_proposals = [
       row({ status: "pending", expires_at: "2000-01-01T00:00:00Z" }),
-      row({ id: "x", status: "pending", tool: "record_payment", args: {} }),
+      row({ id: "x", status: "pending", tool: "record_payment", args: { folio_id: RES, amount_minor: 1000, method: "cash" } }),
     ];
     setRole("front_desk");
     const body = await (await handleProposalList(new Request(`http://x/p?organization_id=${ORG_A}`, { headers: authed }), "t")).json();
     expect(body.proposals[0].status).toBe("expired");
     expect(body.proposals[0].can_approve).toBe(false);
+    expect(body.proposals[1].status).toBe("pending");
     expect(body.proposals[1].can_approve).toBe(false); // record_payment needs owner/manager/accountant
+  });
+
+  it("a pending proposal with args that fail validation is listed as invalid and is not approvable (Vera L4)", async () => {
+    st.tables.hotel_agent_proposals = [row({ id: "y", status: "pending", tool: "check_in", args: { reservation_id: RES, p_override: true } })];
+    setRole("owner");
+    const body = await (await handleProposalList(new Request(`http://x/p?organization_id=${ORG_A}`, { headers: authed }), "t")).json();
+    expect(body.proposals[0].status).toBe("invalid");
+    expect(body.proposals[0].can_approve).toBe(false);
   });
 });

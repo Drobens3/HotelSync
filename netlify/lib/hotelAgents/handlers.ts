@@ -7,7 +7,8 @@ import { requireUser } from "../auth.ts";
 import { errorResponse, HttpError, json, methodNotAllowed, requestIdOf } from "../http.ts";
 import { canApprove, canUseAgent, getAgent, getTool, listAgents, toolsFor, wireTool, type AgentDef, type ToolDef } from "./catalog.ts";
 import { callClaude, type ClaudeBlock } from "./claude.ts";
-import { centsToMicros, getAnthropicConfig, getHotelBudgetCents } from "./config.ts";
+import { centsToMicros, getAnthropicConfig, getHotelBudgetCents, getPlatformHotelBudgetCents } from "./config.ts";
+import { AI_DISABLED_MESSAGES, aiDisabledReason, getUsageSigningSecret, signUsage } from "../aiGate.ts";
 import { costMicroUsd } from "./pricing.ts";
 import { canonicalJson, capResult, executeReadTool, executeWriteRpc, sha256Hex, summarizeProposal, todayInTimeZone, ToolError, type PropertyCtx } from "./tools.ts";
 import { validateToolInput } from "./validate.ts";
@@ -20,7 +21,7 @@ const MAX_BODY_CHARS = 20_000;
 const HISTORY_MESSAGES = 20;
 
 const E = {
-  notConfigured: () => new HttpError(503, "ai_not_configured", "AI provider not configured: ANTHROPIC_API_KEY is not set for Netlify Functions. No reply was generated."),
+  notConfigured: () => new HttpError(503, "ai_not_configured", AI_DISABLED_MESSAGES[aiDisabledReason() ?? "missing_api_key"]),
   budget: () => new HttpError(429, "budget_exceeded", "The daily AI budget for hotel agents has been reached. Try again tomorrow or ask the owner to raise the limit."),
   role: () => new HttpError(403, "role_not_allowed", "Your role is not allowed to use this agent."),
   notFound: () => new HttpError(404, "not_found", "Organization, property or agent not found"),
@@ -55,6 +56,18 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
   throw new HttpError(400, "invalid_request", "Body must be a JSON object");
 }
 
+/** Upper bound for one call: every input character counted as a token billed as a cache write, plus max output. */
+function worstCaseMicros(model: string, request: unknown, maxOutput: number): number {
+  const inputTokens = Math.ceil(JSON.stringify(request).length / 3);
+  return costMicroUsd(model, { input_tokens: 0, cache_creation_input_tokens: inputTokens, output_tokens: maxOutput });
+}
+
+async function platformAllows(supabase: SupabaseClient, neededMicros: number, capMicros: number): Promise<boolean> {
+  const { data, error } = await supabase.rpc("hotel_platform_budget_allows", { p_needed_micros: neededMicros, p_cap_micros: capMicros });
+  if (error) { console.error(`platform budget check failed: ${error.code ?? ""}`); return false; } // fail closed
+  return data === true;
+}
+
 async function spentTodayMicros(supabase: SupabaseClient, orgId: string): Promise<number> {
   const { data, error } = await supabase.rpc("ai_spend_today", { p_kind: "hotel", p_org: orgId });
   if (error) throw new HttpError(500, "internal_error", "Internal error");
@@ -83,6 +96,7 @@ export async function handleList(req: Request, requestId: string): Promise<Respo
   return json(200, {
     role,
     ai_configured: getAnthropicConfig() !== null,
+    ai_disabled_reason: aiDisabledReason(),
     budget_cents: budgetCents,
     spent_today_micro_usd: spent,
     budget_exceeded: spent >= centsToMicros(budgetCents),
@@ -229,8 +243,10 @@ export async function handleChat(req: Request, requestId: string): Promise<Respo
   const property = await loadProperty(supabase, orgId, propertyId);
 
   const ai = getAnthropicConfig();
-  if (!ai) throw E.notConfigured();
+  const signingSecret = getUsageSigningSecret();
+  if (!ai || !signingSecret) throw E.notConfigured(); // live AI off by default: nothing is sent, nothing is charged
   const budgetMicros = centsToMicros(getHotelBudgetCents());
+  const platformMicros = centsToMicros(getPlatformHotelBudgetCents());
   let spent = await spentTodayMicros(supabase, orgId);
   if (spent >= budgetMicros) throw E.budget(); // before any Claude call
 
@@ -277,28 +293,41 @@ export async function handleChat(req: Request, requestId: string): Promise<Respo
   let reply = "";
   let stopReason: string | null = null;
   let budgetStop = false;
+  let usageUnrecorded = false;
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-    if (round > 0 && spent >= budgetMicros) { budgetStop = true; break; }
-    const resp = await callClaude(ai, {
+    const request = {
       model: agent.model_id,
       max_tokens: agent.max_output_tokens,
       system: systemBlocks(agent, property, role),
       messages,
       ...(allowed.length > 0 ? { tools: allowed.map(wireTool), tool_choice: { type: "auto" } } : {}),
-    }, requestId);
+    };
+    // Worst case of THIS call (all input billed as cache writes, full max_tokens of output), checked against the
+    // hotel's cap and the platform-wide cap BEFORE sending, so a call cannot start when it could exceed a cap.
+    const estimate = worstCaseMicros(agent.model_id, request, agent.max_output_tokens);
+    if (spent + estimate > budgetMicros || !(await platformAllows(supabase, estimate, platformMicros))) {
+      if (round === 0) throw E.budget();
+      budgetStop = true; break;
+    }
+    const resp = await callClaude(ai, request, requestId);
 
     const cost = costMicroUsd(agent.model_id, resp.usage);
     const inTok = resp.usage.input_tokens + (resp.usage.cache_creation_input_tokens ?? 0) + (resp.usage.cache_read_input_tokens ?? 0);
     spent += cost;
     total.input_tokens += inTok; total.output_tokens += resp.usage.output_tokens; total.cost_usd_micros += cost;
-    const rec = await supabase.rpc("record_ai_usage", { p_kind: "hotel", p_organization_id: orgId, p_agent_id: agent.id, p_model: agent.model_id, p_input_tokens: inTok, p_output_tokens: resp.usage.output_tokens, p_cost_usd_micros: cost });
-    if (rec.error) console.error(`[${requestId}] record_ai_usage failed: ${rec.error.code ?? ""}`);
+    const rec = await supabase.rpc("record_ai_usage_signed", signUsage({ kind: "hotel", organization_id: orgId, user_id: userId, agent_id: agent.id, model: agent.model_id, input_tokens: inTok, output_tokens: resp.usage.output_tokens, cost_usd_micros: cost }, signingSecret));
+    if (rec.error) {
+      // Fail closed: spend that cannot be recorded must not continue the tool loop.
+      console.error(`[${requestId}] record_ai_usage_signed failed: ${rec.error.code ?? ""}`);
+      usageUnrecorded = true;
+    }
 
     stopReason = resp.stop_reason;
     const toolUses = resp.content.filter((b): b is { type: "tool_use"; id: string; name: string; input: unknown } => b.type === "tool_use" && typeof (b as { id?: unknown }).id === "string");
     reply = resp.content.filter((b) => b.type === "text").map((b) => String((b as { text?: unknown }).text ?? "")).join("\n").trim();
     if (resp.stop_reason !== "tool_use" || toolUses.length === 0) break;
+    if (usageUnrecorded) { reply = reply || "I stopped because AI usage could not be recorded."; break; }
     if (round === MAX_TOOL_ROUNDS) { reply = reply || "I stopped after the maximum number of tool steps. Please narrow the request."; break; }
 
     messages.push({ role: "assistant", content: resp.content });
@@ -405,8 +434,11 @@ export async function handleProposalList(req: Request, requestId: string): Promi
   const proposals = ((data ?? []) as Record<string, unknown>[]).map((r) => {
     const tool = getTool(r.tool);
     const expired = r.status === "pending" && Date.parse(String(r.expires_at)) <= now;
-    const pending = r.status === "pending" && !expired;
-    return { ...publicProposal(r), status: expired ? "expired" : r.status, can_approve: pending && !!tool && canApprove(tool, role) };
+    // Vera L4: a pending proposal whose stored args no longer pass server validation (e.g. written directly with
+    // extra keys) is shown as "invalid" and cannot be approved; execution would refuse it anyway.
+    const invalid = r.status === "pending" && !expired && (!tool || tool.kind !== "write" || !validateToolInput(tool, r.args).ok);
+    const pending = r.status === "pending" && !expired && !invalid;
+    return { ...publicProposal(r), status: expired ? "expired" : invalid ? "invalid" : r.status, can_approve: pending && !!tool && canApprove(tool, role) };
   });
   return json(200, { proposals });
 }

@@ -3,6 +3,7 @@
 // Only dev_* tables, profiles and the dev rows of ai_usage are touched: never hotel or guest data.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { HttpError } from "../http.ts";
+import { getUsageSigningSecret, signUsage } from "../aiGate.ts";
 
 export type ProposalStatus = "pending" | "approved" | "rejected" | "committed" | "failed" | "stale" | "expired";
 
@@ -63,8 +64,10 @@ function dbFail(what: string, err: { code?: string; message?: string }): never {
 
 export class SupabaseDevStore implements DevStore {
   private readonly db: SupabaseClient;
-  constructor(db: SupabaseClient) {
+  private readonly userId: string;
+  constructor(db: SupabaseClient, userId: string) {
     this.db = db;
+    this.userId = userId;
   }
 
   async isSuperAdmin(userId: string) {
@@ -80,9 +83,13 @@ export class SupabaseDevStore implements DevStore {
   }
 
   async recordUsage(u: { agent_id: string; model: string; input_tokens: number; output_tokens: number; cost_micro_usd: number }) {
-    const { error } = await this.db.rpc("record_dev_ai_usage", {
-      p_agent_id: u.agent_id, p_model: u.model, p_input: u.input_tokens, p_output: u.output_tokens, p_cost: u.cost_micro_usd,
-    });
+    // Signed with AI_USAGE_SIGNING_SECRET; the database verifies it (migration 20261219000001). Fails closed.
+    const secret = getUsageSigningSecret();
+    if (!secret) throw new HttpError(503, "ai_not_configured", "AI usage signing is not configured (AI_USAGE_SIGNING_SECRET).");
+    const { error } = await this.db.rpc("record_ai_usage_signed", signUsage({
+      kind: "dev", organization_id: null, user_id: this.userId, agent_id: u.agent_id, model: u.model,
+      input_tokens: u.input_tokens, output_tokens: u.output_tokens, cost_usd_micros: u.cost_micro_usd,
+    }, secret));
     if (error) dbFail("usage", error);
   }
 

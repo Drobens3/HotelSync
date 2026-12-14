@@ -153,6 +153,8 @@ beforeEach(async () => {
   vi.unstubAllEnvs();
   vi.stubEnv("ANTHROPIC_API_KEY", KEY);
   vi.stubEnv("ANTHROPIC_API_URL", claude.url);
+  vi.stubEnv("AI_LIVE_ENABLED", "true"); // MOCKED Claude on 127.0.0.1: the live switch is on only inside tests
+  vi.stubEnv("AI_USAGE_SIGNING_SECRET", "test-signing-secret-0123456789abcdef");
   vi.stubEnv("GITHUB_TOKEN", GH_TOKEN);
   vi.stubEnv("GITHUB_OWNER", "demo-owner");
   vi.stubEnv("GITHUB_REPO", "HotelSync");
@@ -205,11 +207,18 @@ describe("GET /api/dev-agents", () => {
     expect(text).not.toContain("knowledge_pack");
     expect(text).not.toContain(KEY);
     expect(text).not.toContain(GH_TOKEN);
-    expect(body.config).toMatchObject({ ai_configured: true, github_configured: true, budget_cents: 500 });
+    expect(body.config).toMatchObject({ ai_configured: true, ai_disabled_reason: null, github_configured: true, budget_cents: 50 });
   });
 });
 
 describe("POST /api/dev-agents/chat", () => {
+  it("live AI switched off (default) → 503 with the reason, no Claude call, config reports it", async () => {
+    vi.stubEnv("AI_LIVE_ENABLED", "");
+    const res = await post(chat, "/api/dev-agents/chat", { agent_id: "qa-engineer", message: "hi" });
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as any).error.message).toContain("switched off");
+    expect(claude.state.calls).toHaveLength(0);
+  });
   it("missing ANTHROPIC_API_KEY → 503 ai_not_configured, no Claude call", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     const res = await post(chat, "/api/dev-agents/chat", { agent_id: "qa-engineer", message: "hi" });

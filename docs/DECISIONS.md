@@ -125,11 +125,24 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
   - A user may create at most 3 organizations.
 - **Consequences:** Every demo user gets an isolated hotel, and the demo also demonstrates tenant isolation. Demo data uses fictional names and `example.com` addresses only.
 
-## ADR-013 — AI spending caps (pending owner confirmation)
+## ADR-013 — AI spending caps and the live-AI switch
 
-- **Status:** Proposed. Phase 3 makes no AI calls.
-- **Decision:** The proposed defaults are $5/day for development agents and $2/day for hotel agents, configurable through the `AI_DAILY_BUDGET_CENTS_*` environment variables in `.env.example` (whole cents, matching the money convention).
-- **Next step:** The owner confirms or changes these before Phase 5 enables any AI calls.
+- **Status:** Accepted (owner decision, 2026-12-14). This supersedes the earlier proposal of $5/$2 per day.
+- **Decision:**
+  - **Live AI is OFF by default.** No Claude request is sent unless `AI_LIVE_ENABLED` is exactly `true`. Having `ANTHROPIC_API_KEY` set is not enough. While the switch is off, the UI says AI is switched off, and nothing is sent or charged.
+  - **Daily caps** in whole cents (UTC day):
+
+    | Variable | Default | Applies to |
+    |---|---|---|
+    | `AI_DAILY_BUDGET_CENTS_DEV_AGENTS` | **50** ($0.50) | development agents |
+    | `AI_DAILY_BUDGET_CENTS_HOTEL_AGENTS` | **25** ($0.25) | each hotel |
+    | `AI_PLATFORM_DAILY_BUDGET_CENTS_HOTEL_AGENTS` | **25** ($0.25) | all hotels together, because the owner pays for every tenant |
+
+  - **Before every call**, the Function checks spend so far plus the call's worst-case cost (all input billed as cache writes, plus the full output limit) against the caps.
+  - **No automatic or background AI requests.** There are no scheduled or background functions; Claude is called only when a signed-in user sends a chat message.
+  - **Tests use mocked Claude servers on 127.0.0.1.** `*_API_URL` overrides are ignored unless they point at a loopback address.
+- **Known limit:** simultaneous requests can each pass the pre-call check, so a cap can be overshot by at most one call per concurrent request. As an extra backstop, the owner can set a spend limit in the Anthropic Console, at no cost.
+- **No paid resources:** the project stays on the free tiers of Netlify, Supabase, GitHub and Open-Meteo. Nothing is purchased or upgraded without the owner's explicit approval.
 
 ## ADR-014 — Guest personal data is hidden from housekeeping and viewer roles
 
@@ -139,9 +152,32 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
 
 ## ADR-015 — Recording AI usage without a service key
 
-- **Status:** Accepted (2026-12-14).
+- **Status:** Superseded by ADR-016 (2026-12-14), after Vera's finding M2 showed that any member could add fake spend.
 - **Context:** ADR-011 forbids a service-role key, so Netlify Functions act as the user. `private.record_ai_usage` therefore needs a caller the user's JWT can reach.
 - **Decision:**
   - Add a `public.record_ai_usage(...)` invoker wrapper that validates its input. Token counts and cost must be at or above 0, the kind must be `hotel` or `dev`, the caller must be a member of the organization (or super_admin for `dev`), and the user is always `auth.uid()`.
   - The Function checks the budget before each Claude call and records usage after it.
 - **Consequences:** A user calling the RPC directly can only add usage, which reduces their own organization's budget. They cannot lower recorded spend: rows are insert-only and negative values are rejected. The Development Agent Console records dev usage once, in `ai_usage` (`agent_kind='dev'`).
+
+## ADR-016 — Server-signed AI usage records
+
+- **Status:** Accepted (owner decision, 2026-12-14). Closes Vera M2; supersedes ADR-015.
+- **Context:** With ADR-015, any member could call the usage RPC directly and use up their organization's daily AI budget. ADR-011 still forbids a service-role key.
+- **Decision:**
+  - The Netlify Functions sign every usage record with HMAC-SHA256, using `AI_USAGE_SIGNING_SECRET` (at least 32 characters, set in the Netlify UI). The database keeps the same value encrypted in **Supabase Vault**, under the name `ai_usage_signing_secret`. The owner stores it once with `supabase/manual/set-ai-usage-signing-secret.sql`.
+  - `public.record_ai_usage_signed(payload, signature)` accepts a record only when all of these hold:
+    - the signature matches;
+    - the payload's user is the caller (`auth.uid()`);
+    - the record was issued within the last 5 minutes;
+    - its nonce has never been used;
+    - the per-call bounds hold;
+    - the caller is a member of the organization (or super_admin for development usage).
+  - The unsigned recorders (`record_ai_usage`, `record_dev_ai_usage`) were dropped.
+  - Every check fails closed:
+    - if either copy of the secret is missing, no Claude call is made;
+    - if a record is refused, the tool loop stops;
+    - if the platform budget check fails, the call is refused.
+- **Consequences:**
+  - Browsers never see the secret, so members cannot forge or replay usage.
+  - The secret exists in two places (Netlify and Vault); rotating it means updating both.
+  - Migration `20261219000001`; tests `supabase/tests/15_signed_ai_usage.sql`, `netlify/lib/aiGate.test.ts` and the hotel/console unit tests.

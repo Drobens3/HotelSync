@@ -38,13 +38,18 @@
 #   external stylesheet and no inline <script>/<style>; React sets styles through the DOM
 #   (CSSOM), which CSP allows. If a future change adds inline style="" attributes in markup
 #   or inline scripts, tests will show CSP violations; do not add 'unsafe-inline' - fix the code.
-# - connect-src: Supabase (REST + realtime websockets) and Open-Meteo (browser calls in later phases).
-# - img-src allows https: for property photos and data: for small inline icons.
+# - connect-src: Supabase REST/Auth only (https). Hardened 2026-12-14 (Vera M5): the browser never calls
+#   Open-Meteo (weather goes through /api/weather, server-side) and src/ uses no Supabase realtime
+#   channels, so api.open-meteo.com and wss://*.supabase.co were removed. If realtime is added later,
+#   add wss://<project-ref>.supabase.co deliberately.
+# - img-src 'self' only: every image is a same-origin file in public/ (PWA icons); icons in the UI are
+#   inline SVG (lucide); the Google button is a text button; no external or data: images are used.
+#   Add a specific host (never the https: wildcard) if a feature needs one.
 # - worker-src/manifest-src 'self' are for the PWA service worker and manifest (Phase 7).
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"

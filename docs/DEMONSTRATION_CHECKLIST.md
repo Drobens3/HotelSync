@@ -15,7 +15,7 @@ Capture **real** screenshots yourself. Never use generated or edited images as e
 | 9 | Hotel dashboard with real data + Open-Meteo weather widget | Signed-in dashboard | Now (local); live URL after Phase 8 |
 | 10 | Reservation creation and guest check-in | Front desk workflow, before/after | Now (local) |
 | 11 | Housekeeping task created automatically after check-out | Housekeeping board | Now (local) |
-| 12 | Hotel operations agent interaction (e.g. Concierge weather answer) | `/hotel-agents` → pick Concierge → chat; for a write action, approve the proposal card | After the owner sets `ANTHROPIC_API_KEY` in Netlify |
+| 12 | Hotel operations agent interaction (e.g. Concierge weather answer) | `/hotel-agents` → pick Concierge → chat; for a write action, approve the proposal card | After the owner sets `ANTHROPIC_API_KEY` and `AI_USAGE_SIGNING_SECRET` in Netlify, stores the secret in Vault, and turns on `AI_LIVE_ENABLED=true` (this spends real money within the daily caps) |
 | 13 | Development Agent Console with the agent list (super admin) | `/agents` | Now (local, after the super-admin promotion) |
 | 14 | Individual development agent conversation (e.g. Sable) | Console chat | After `ANTHROPIC_API_KEY` is set |
 | 15 | Proposed frontend change + **diff preview** | Console proposal view | After `ANTHROPIC_API_KEY` is set |
@@ -37,4 +37,4 @@ npx netlify dev        # SPA + Functions (Vite alone does not run /api/*)
 ```
 1. Sign up. The confirmation email arrives in Mailpit (`MAILPIT_URL` in `.env.local`). Then create a hotel with demo data.
 2. To use the console, promote your account once with `supabase/manual/promote-super-admin.sql` (edit the email first).
-3. AI screens show a "not configured" notice until `ANTHROPIC_API_KEY` is set as a Netlify or local environment variable. Never paste it into chat or commit it.
+3. AI screens say live AI is switched off. That is the default and costs nothing. To demo real AI, the owner sets `ANTHROPIC_API_KEY` and `AI_USAGE_SIGNING_SECRET`, stores the same secret in Vault (`supabase/manual/set-ai-usage-signing-secret.sql`) and sets `AI_LIVE_ENABLED=true`. Spend stays within the daily caps ($0.50 for development agents, $0.25 for hotel agents). Never paste keys into chat or commit them.

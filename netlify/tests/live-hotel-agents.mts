@@ -68,7 +68,16 @@ const body = async (r: Response) => (await r.json()) as Record<string, any>;
 
 const mock = await startMockClaude();
 process.env.ANTHROPIC_API_KEY = `mock-key-${randomBytes(8).toString("hex")}`;
-process.env.ANTHROPIC_API_URL = mock.url;
+process.env.ANTHROPIC_API_URL = mock.url; // loopback mock only; live AI is never contacted by this script
+process.env.AI_LIVE_ENABLED = "true";
+// Throwaway signing secret: the same value goes into the LOCAL database's Vault for this run and is removed at the end.
+const SIGNING = randomBytes(24).toString("hex");
+process.env.AI_USAGE_SIGNING_SECRET = SIGNING;
+if (psql("select count(*) from vault.secrets where name = 'ai_usage_signing_secret'") !== "0") {
+  console.error("Refusing to run: the local Vault already holds ai_usage_signing_secret (not created by this script).");
+  process.exit(2);
+}
+psql(`select vault.create_secret('${SIGNING}', 'ai_usage_signing_secret', 'live-hotel-agents test run')`);
 
 const users: string[] = [];
 let orgForCleanup: string | null = null;
@@ -136,6 +145,14 @@ try {
   for (const m of made) await act(owner.token, m.id, "approve", { sha256: m.args_sha256 });
   check("both approved charges are posted (2 ledger entries)", psql(`select count(*) from public.folio_entries where folio_id = '${folioId}' and description = '${desc}'`) === "2");
 
+  // 5c. Signed usage (ADR-016): every Claude call made above was recorded with a valid server signature.
+  check("every mocked Claude call was recorded as signed usage", psql(`select count(*) from public.ai_usage where organization_id = '${orgId}' and nonce is not null`) === String(mock.requests.length), `${mock.requests.length} calls`);
+  const before = mock.requests.length;
+  process.env.AI_LIVE_ENABLED = "false";
+  const off = await postChat(owner.token, { organization_id: orgId, property_id: propertyId, agent_id: "concierge", message: "weather?" });
+  check("with the live switch off: 503 and no Claude call", off.status === 503 && mock.requests.length === before, `${off.status}`);
+  process.env.AI_LIVE_ENABLED = "true";
+
   // 6. Tenant isolation: another org's user sees no proposals.
   const pl = await body(await get(plist, `/api/hotel-agents/proposals?organization_id=${orgId}`, owner.token));
   check("owner lists the executed proposal", (pl.proposals ?? []).some((x: { id: string; status: string }) => x.id === p.id && x.status === "executed"));
@@ -164,6 +181,11 @@ try {
     } catch {
       console.error(`cleanup: could not delete test user ${id} (rows referencing it may remain)`);
     }
+  }
+  try {
+    psql("delete from vault.secrets where name = 'ai_usage_signing_secret'");
+  } catch {
+    console.error("cleanup: could not remove the test signing secret from the local Vault");
   }
   await mock.close();
 }

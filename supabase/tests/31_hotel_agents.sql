@@ -1,7 +1,8 @@
 -- Hotel agent runtime tables and RPCs: conversations, messages, proposals (hash-bound single-use approval),
--- visibility, and public.record_ai_usage (ADR-015).
+-- visibility, and signed AI usage recording (ADR-015).
 begin;
 \i _helpers.sql
+select t.set_signing_secret();
 \i _fixture_ops.sql
 select t.mk_user(t.u(9), 'super@example.test');
 update public.profiles set platform_role = 'super_admin' where id = t.u(9);
@@ -153,22 +154,22 @@ select t.throws('tool-call audit rejects odd status', $$select public.record_hot
 select t.as_user(t.u(7));
 select t.throws('tool-call audit refused for foreign conversation', $$select public.record_hotel_agent_tool_call((select v::uuid from ctx where k = 'conv'), 'get_folio', repeat('b', 64), 'ok')$$, 'conversation not found');
 
--- ---- ADR-015 public.record_ai_usage
+-- ---- ADR-015 usage recording (now signed: public.record_ai_usage_signed, migration 20261219000001)
 select t.as_user(t.u(2));
-select t.ok('member records hotel usage', public.record_ai_usage('hotel', t.u(100), 'front-desk', 'claude-sonnet-5-5', 100, 20, 400) is not null);
+select t.ok('member records hotel usage', t.record_usage('hotel', t.u(100), 'front-desk', 'claude-sonnet-5-5', 100, 20, 400) is not null);
 select t.eq('spend reflects the recorded usage', public.ai_spend_today('hotel', t.u(100))::text, '400');
 select t.q_eq('usage row carries auth.uid() as user', $$select (user_id = t.u(2))::text from public.ai_usage limit 1$$, 'true');
-select t.throws('negative cost refused', $$select public.record_ai_usage('hotel', t.u(100), 'a', 'm', 1, 1, -1)$$, 'invalid usage record');
-select t.throws('negative tokens refused', $$select public.record_ai_usage('hotel', t.u(100), 'a', 'm', -1, 1, 1)$$, 'invalid usage record');
-select t.throws('absurd cost refused', $$select public.record_ai_usage('hotel', t.u(100), 'a', 'm', 1, 1, 100000001)$$, 'invalid usage record');
-select t.throws('bad kind refused', $$select public.record_ai_usage('robot', t.u(100), 'a', 'm', 1, 1, 1)$$, 'invalid agent kind');
-select t.throws('hotel usage needs an org', $$select public.record_ai_usage('hotel', null, 'a', 'm', 1, 1, 1)$$, 'organization is required for hotel agents');
-select t.throws('non-member cannot record usage for an org', $$select public.record_ai_usage('hotel', t.u(200), 'a', 'm', 1, 1, 1)$$, 'organization not found');
-select t.throws('dev usage requires super_admin', $$select public.record_ai_usage('dev', null, 'a', 'm', 1, 1, 1)$$, 'insufficient privileges');
+select t.throws('negative cost refused', $$select t.record_usage('hotel', t.u(100), 'a', 'm', 1, 1, -1)$$, 'invalid usage record');
+select t.throws('negative tokens refused', $$select t.record_usage('hotel', t.u(100), 'a', 'm', -1, 1, 1)$$, 'invalid usage record');
+select t.throws('absurd cost refused', $$select t.record_usage('hotel', t.u(100), 'a', 'm', 1, 1, 100000001)$$, 'invalid usage record');
+select t.throws('bad kind refused', $$select t.record_usage('robot', t.u(100), 'a', 'm', 1, 1, 1)$$, 'invalid agent kind');
+select t.throws('hotel usage needs an org', $$select t.record_usage('hotel', null, 'a', 'm', 1, 1, 1)$$, 'organization is required for hotel agents');
+select t.throws('non-member cannot record usage for an org', $$select t.record_usage('hotel', t.u(200), 'a', 'm', 1, 1, 1)$$, 'organization not found');
+select t.throws('dev usage requires super_admin', $$select t.record_usage('dev', null, 'a', 'm', 1, 1, 1)$$, 'insufficient privileges');
 select t.throws('private.record_ai_usage still unreachable', $$select private.record_ai_usage(t.u(100), null, 'hotel', 'a', 'm', 1, 1, 1)$$, 'permission denied%');
 select t.as_user(t.u(9));
-select t.ok('super_admin records dev usage', public.record_ai_usage('dev', null, 'database-engineer', 'claude-sonnet-5-5', 10, 10, 50) is not null);
-select t.throws('dev usage must not carry an org', $$select public.record_ai_usage('dev', t.u(100), 'a', 'm', 1, 1, 1)$$, 'invalid usage record');
+select t.ok('super_admin records dev usage', t.record_usage('dev', null, 'database-engineer', 'claude-sonnet-5-5', 10, 10, 50) is not null);
+select t.throws('dev usage must not carry an org', $$select t.record_usage('dev', t.u(100), 'a', 'm', 1, 1, 1)$$, 'invalid usage record');
 select t.as_anon();
-select t.throws('anon cannot record usage', $$select public.record_ai_usage('hotel', t.u(100), 'a', 'm', 1, 1, 1)$$, 'permission denied%');
+select t.throws('anon cannot record usage', $$select t.record_usage('hotel', t.u(100), 'a', 'm', 1, 1, 1)$$, 'permission denied%');
 rollback;

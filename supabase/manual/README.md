@@ -16,3 +16,14 @@ accounts, or when a different super_admin already exists. It writes an `audit_lo
 
 Demoting or replacing a super admin is deliberately not scripted; do it manually and audit it.
 Tested by `supabase/tests/06_promote_super_admin.sql`.
+
+## set-ai-usage-signing-secret.sql
+Stores the HMAC secret that the database uses to accept AI usage records (migration `20261219000001`). The
+**same value** must be set as the Netlify environment variable `AI_USAGE_SIGNING_SECRET`.
+
+1. Generate a random value of at least 32 characters on your computer (`openssl rand -hex 32`).
+2. Put it in Netlify (environment variable, Functions scope) and in the script's single `v_secret` line.
+3. Run the script in the SQL Editor. Expected: `NOTICE: ai_usage_signing_secret stored`. Clear the editor tab.
+
+The value lives encrypted in Supabase Vault. Never commit it and never paste it into a chat. Until both copies
+are set, AI chat stays off (it is also off until `AI_LIVE_ENABLED=true`).

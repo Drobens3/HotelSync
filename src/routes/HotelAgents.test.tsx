@@ -61,10 +61,10 @@ describe("HotelAgents", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   });
 
-  it("disables chat when AI is not configured", async () => {
-    api.list.mockResolvedValue(list({ ai_configured: false }));
+  it("disables chat while live AI is switched off (the default)", async () => {
+    api.list.mockResolvedValue(list({ ai_configured: false, ai_disabled_reason: "live_ai_disabled" }));
     render(<HotelAgents />);
-    expect(await screen.findByText(/AI is not configured/)).toBeInTheDocument();
+    expect(await screen.findByText(/Live AI is switched off/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Riley/ }));
     await userEvent.type(screen.getByLabelText("Your request"), "hi");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();

@@ -30,6 +30,7 @@ export interface HotelAgent {
 export interface HotelAgentList {
   role: string;
   ai_configured: boolean;
+  ai_disabled_reason?: "live_ai_disabled" | "missing_api_key" | "missing_signing_secret" | null;
   budget_cents: number;
   spent_today_micro_usd: number;
   budget_exceeded: boolean;

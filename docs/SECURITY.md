@@ -30,14 +30,14 @@ Owner: Vera (security-engineer). The Phase 3 baseline was reviewed on 2026-12-14
 | # | Finding | Status |
 |---|---|---|
 | M1 | Two identical agent charges or payments shared an idempotency key, so the second was skipped but reported "Done" | **Fixed:** the key is the unique proposal id (`tools.json`, `tools.ts`). Live check: two identical approved charges give 2 ledger entries |
-| M2 | Any member could record a fake 100 USD usage row and use up the organization's AI budget | **Mitigated, not fixed** (migration `20261218000001`): each record is limited to 0.50 USD, 200k input / 4096 output tokens and a cost consistent with those tokens; 60 records per user per 10 minutes. A member can still add plausible fake usage within those limits, and every row carries their user id. The full fix (server-signed usage recording) **needs an owner/architect decision** |
+| M2 | Any member could record a fake 100 USD usage row and use up the organization's AI budget | **Fixed (ADR-016, owner decision):** usage records need an HMAC signature made by the server with `AI_USAGE_SIGNING_SECRET` and checked against the Supabase Vault copy. Each record is bound to the caller, expires after 5 minutes and has a one-time nonce. The unsigned RPCs were dropped. Tests: `15_signed_ai_usage.sql` and unit tests |
 | M3 | Housekeeping and viewer could read audit details (reasons, amounts) | **Fixed:** `audit_logs` is readable only by roles that may read guest data. SQL tests 11 and 14 |
-| M4 | No platform-wide AI cap or per-user rate limit; the budget check is not atomic | **Owner decision.** Recommended: set a spend limit in the Anthropic Console; consider a global cap |
+| M4 | No platform-wide AI cap or per-user rate limit; the budget check is not atomic | **Mostly addressed (ADR-013, owner decision):** live AI is off until `AI_LIVE_ENABLED=true`; caps are $0.50 for development agents, $0.25 per hotel, and $0.25 for all hotels together; every call is checked against its worst-case cost before it is sent; usage records are limited to 60 per user per 10 minutes. **Remaining:** simultaneous requests can overshoot by at most one call each. An Anthropic Console spend limit is the free backstop (owner) |
 | M5 | The console allow-list includes executable TSX, so a human reading the diff is the only control | **Owner decision.** Options: allow only `.md`/`.json`, or reject TSX that uses `fetch`, auth or external URLs; tighten CSP `img-src` |
 | L1 | Messages were stored as non-PII even after guest text or guest-data tools were used | **Fixed** (`handlers.ts`, unit tests) |
 | L2 | Housekeeping could move a dirty room to inspected through an inspect task | **Fixed** (migration `20261218000001`, SQL test 14) |
-| L3 | `*_API_URL` test overrides are honoured in production | Open (Finn). Needs write access to Netlify env, which already holds the secrets |
-| L4 | Pending proposals can store unknown arg keys (execution rejects them) | Open, low |
+| L3 | `*_API_URL` test overrides are honoured in production | **Fixed:** overrides are honoured only for loopback addresses (`netlify/lib/aiGate.ts`, unit-tested) |
+| L4 | Pending proposals can store unknown arg keys (execution rejects them) | **Fixed in the API:** such proposals are listed as `invalid` and cannot be approved (unit test). The database still stores what the RPC is given; execution re-validates |
 | L5 | Dev console repository file content is not defanged inside its data tag | Open (Nova) |
 | L6 | Users can write records attributed to themselves (assistant messages, tool-call audit) | Open, low; attributed to the caller |
 | L7 | `GITHUB_BRANCH` defaults to `main` | Owner sets it explicitly in Netlify |
@@ -50,7 +50,7 @@ Owner: Vera (security-engineer). The Phase 3 baseline was reviewed on 2026-12-14
 - **Before a member-management UI:** add an invitation/accept flow. Today an owner can add any existing user id without that user's consent.
 - **Phase 4 (done):** server-computed reservation totals (clients lost INSERT/UPDATE on reservations) and an append-only folio ledger. Still open: an audited price-change RPC, and how audit records are retained before any organization-delete feature is built (low).
 - **Guest PII (ADR-014, decided by the owner):** housekeeping and viewer roles must not see guest PII. This is enforced in the database (Phase 4) and the audit log (Vera M3).
-- **Phases 4–7 review:** owner decisions on M2 (full fix), M4 and M5; open lows L3–L7 (table above).
+- **Phases 4–7 review:** M2 fixed (ADR-016); M4 mostly addressed (ADR-013); M5 decided by the owner (keep `.tsx` behind strict checks); remaining lows are in the table above.
 - **Not yet tested:**
   - real Google login;
   - WebKit/Safari;

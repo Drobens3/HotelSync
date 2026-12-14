@@ -1,10 +1,11 @@
 // propose_code_change: strict tool definition (from knowledge/agent-console-engineer/examples/
 // 02-structured-proposal-schema) plus server-side re-validation, canonical serialisation and hashing.
 // The model's output is never trusted: every field is re-checked here, paths against the allow-list,
-// content against the secret patterns.
+// content against the secret patterns and the content security rules (codeSafety.ts, Vera M5).
 import { createHash } from "node:crypto";
 import { validatePath } from "../allowlist.ts";
 import { findSecrets } from "./secrets.ts";
+import { checkContentSafety } from "./codeSafety.ts";
 
 export const PROPOSE_TOOL = {
   name: "propose_code_change",
@@ -90,6 +91,8 @@ export function validateProposalInput(input: unknown): string[] {
       if (file.content.includes("\0")) errs.push(`files[${i}] contains a NUL byte`);
       const secrets = findSecrets(file.content);
       if (secrets.length) errs.push(`files[${i}] contains secret-like content (${secrets.join(", ")})`);
+      // Content rules only when the path itself is acceptable (a refused path is already a hard failure).
+      if (typeof file.path === "string" && validatePath(file.path) === "ok") errs.push(...checkContentSafety(file.path, file.content));
     }
   });
   if (total > LIMITS.totalBytes) errs.push("proposal too large");

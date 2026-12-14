@@ -16,7 +16,7 @@ interface Turn {
 
 function errText(e: unknown) {
   if (e instanceof HotelAgentsError) {
-    if (e.code === "ai_not_configured") return "AI is not configured on this deployment yet (the owner adds ANTHROPIC_API_KEY in Netlify).";
+    if (e.code === "ai_not_configured") return e.message || "AI is switched off on this deployment. Nothing was sent and nothing was charged.";
     if (e.status === 429) return "Today's AI budget for hotel agents is used up. Agents are paused until tomorrow (UTC).";
     return e.message;
   }
@@ -146,7 +146,13 @@ export default function HotelAgents() {
   return (
     <div className="space-y-6">
       <PageHeader title="Hotel Agents" subtitle={`AI staff for ${selectedProperty.name}. Changes always need human approval.`} />
-      {!list.ai_configured && <Alert tone="warn">AI is not configured on this deployment yet. Agents and pending proposals are shown, but chat is off until the owner adds the Claude API key in Netlify.</Alert>}
+      {!list.ai_configured && (
+        <Alert tone="warn">
+          {list.ai_disabled_reason === "live_ai_disabled" || !list.ai_disabled_reason
+            ? "Live AI is switched off to avoid any cost. Agents and pending proposals are shown, but chat stays off until the owner turns it on (AI_LIVE_ENABLED in Netlify)."
+            : "AI is not fully configured on this deployment yet (the owner sets the Claude API key and the usage signing secret in Netlify). Chat is off."}
+        </Alert>
+      )}
       {list.budget_exceeded && <Alert tone="warn">Today's AI budget for hotel agents is used up. Chat resumes tomorrow (UTC).</Alert>}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
