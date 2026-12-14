@@ -80,7 +80,7 @@ export function AnalyticsView({ data }: { data: AnalyticsReport }) {
 
       <section aria-labelledby="an-day-h" className="space-y-2">
         <h3 id="an-day-h" className="text-lg font-semibold">By day</h3>
-        <div className="max-h-96 overflow-y-auto rounded-2xl">
+        <div className="max-h-96 overflow-y-auto rounded-2xl" tabIndex={0} role="region" aria-label="Analytics by day (scrollable)">
           <DataTable caption="Analytics by day" minWidth="40rem" testId="an-by-day">
             <thead className="sticky top-0 border-b border-line bg-surface-2"><tr><Th>Date</Th><Th right>Room nights sold</Th><Th right>Occupancy</Th><Th right>Room revenue</Th><Th right>ADR</Th><Th right>RevPAR</Th></tr></thead>
             <tbody>
