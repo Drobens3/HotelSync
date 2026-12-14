@@ -19,7 +19,7 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 12:27 UTC** (exit code 0):
 
 ```text
 PASS overlap excludes 101; cancelled stay does not block 102; out-of-service 201 excluded

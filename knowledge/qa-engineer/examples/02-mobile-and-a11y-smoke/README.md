@@ -20,15 +20,21 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 12:27 UTC** (exit code 0):
 
 ```text
 axe-core 4.14.1
+(node:29384) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
 Pixel 7 [good] viewport=412px horizontalOverflow=false axeViolations=0
 iPhone 13 [good] viewport=390px horizontalOverflow=false axeViolations=0
 Pixel 7 [bad] viewport=412px horizontalOverflow=false axeViolations=2
    - color-contrast (serious): Elements must meet minimum color contrast ratio thresholds
    - image-alt (critical): Images must have alternative text
+(node:29366) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:29373) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
 ```
 
 ## Result

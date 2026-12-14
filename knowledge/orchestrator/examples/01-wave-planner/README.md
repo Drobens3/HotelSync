@@ -20,7 +20,7 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 12:27 UTC** (exit code 0):
 
 ```text
 Wave 1 (parallel x4): Ellis → schema: reservations/rooms/folios; Wren → check-in flow design; Miles → weather service; Sage → auth helper for functions

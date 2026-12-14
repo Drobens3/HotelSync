@@ -511,6 +511,42 @@ select t.eq('empty range: zero division handled', public.get_analytics_report(t.
 select t.as_anon();
 select t.throws('anon cannot call analytics', $$select public.get_analytics_report(t.u(101), t.d(-3), t.d(-1))$$, 'permission denied%');
 
+-- ================================================================== Quinn additions (Phase 10 verification): boundaries, replay roles, cross-tenant leakage
+select t.as_user(t.u(1));
+select public.create_inventory_item(t.u(101), 'BND-1', 'Boundary item', 'each', 'general', 2, 10) as it3 \gset
+select public.record_inventory_movement(:'it3', 5, 'receipt', null, null, 'bnd-rc') as bm0 \gset
+select t.as_user(t.u(4));
+select t.eq('usage down to exactly zero is allowed', (public.record_inventory_movement(:'it3', -5, 'usage', 'to zero', null, 'bnd-use') ->> 'on_hand'), '0');
+select t.eq('replay of the same usage key does not take stock twice', (public.record_inventory_movement(:'it3', -5, 'usage', 'to zero', null, 'bnd-use') ->> 'replayed'), 'true');
+select t.throws('usage of one more unit at zero stock is refused', format($$select public.record_inventory_movement(%L, -1, 'usage')$$, :'it3'), 'insufficient stock');
+select t.throws('housekeeping cannot replay the owner''s receipt key (role is checked before the replay lookup)', format($$select public.record_inventory_movement(%L, 5, 'receipt', null, null, 'bnd-rc')$$, :'it3'), 'insufficient privileges');
+select t.throws('housekeeping cannot reuse its usage key for a different quantity', format($$select public.record_inventory_movement(%L, -4, 'usage', 'to zero', null, 'bnd-use')$$, :'it3'), 'idempotency key was already used for a different posting');
+select t.as_admin();
+select t.q_eq('boundary item ledger has exactly 2 rows (receipt and one usage)', format($$select count(*)::text from public.inventory_movements where item_id = %L$$, :'it3'), '2');
+select t.q_eq('boundary item stock is zero', format($$select coalesce(sum(delta),0)::text from public.inventory_movements where item_id = %L$$, :'it3'), '0');
+select t.throws('an item that has ledger rows cannot be deleted (history is kept)', format($$delete from public.inventory_items where id = %L$$, :'it3'), '%');
+select t.q_eq('the item and its ledger survive the refused delete', format($$select count(*)::text from public.inventory_movements where item_id = %L$$, :'it3'), '2');
+
+-- Cross-tenant leakage: a busy property in organization B must not change any figure of property A.
+insert into public.guests (id, organization_id, property_id, first_name, last_name) values (t.u(910), t.u(200), t.u(201), 'Other', 'Tenant');
+insert into public.reservations (organization_id, property_id, confirmation_code, guest_id, room_type_id, check_in, check_out, status, total_minor, currency, source, created_at)
+values (t.u(200), t.u(201), 'BRAVO-1', t.u(910), t.u(210), t.d(0), t.d(1), 'confirmed', 99900, 'USD', 'direct', now()),
+       (t.u(200), t.u(201), 'BRAVO-2', t.u(910), t.u(210), t.d(-6), t.d(-5), 'checked_out', 88800, 'USD', 'direct', now() - interval '6 days');
+select t.as_user(t.u(3));
+select t.eq('forecast A today is unchanged by B bookings (on the books)', t.fc(0, 5, 0, 'otb_room_nights'), '1');
+select t.eq('forecast A today is unchanged by B bookings (revenue)', t.fc(0, 5, 0, 'otb_revenue_minor'), '10000');
+select t.eq('forecast A pickup history ignores B history', t.fc(0, 5, 1, 'history_samples'), '2');
+select t.eq('forecast A past day ignores B bookings', t.fc(-6, 1, -6, 'otb_room_nights'), '4');
+select public.get_analytics_report(t.u(101), t.d(-14), t.d(-1)) as ar2 \gset
+select t.eq('analytics A revenue unchanged by B bookings', (:'ar2'::jsonb) -> 'totals' ->> 'room_revenue_minor', '77000');
+select t.eq('analytics A bookings unchanged by B bookings', (:'ar2'::jsonb) -> 'totals' ->> 'bookings', '9');
+select t.as_user(t.u(7));
+select t.eq('forecast B sees only its own booking today', (select otb_room_nights::text from public.get_occupancy_forecast(t.u(201), t.d(0), 1)), '1');
+select t.eq('forecast B revenue is its own', (select otb_revenue_minor::text from public.get_occupancy_forecast(t.u(201), t.d(0), 1)), '99900');
+select t.eq('analytics B sees only its own revenue', (public.get_analytics_report(t.u(201), t.d(-14), t.d(-1)) -> 'totals' ->> 'room_revenue_minor'), '88800');
+select t.throws('B cannot read A''s forecast by property id', $$select * from public.get_occupancy_forecast(t.u(101), t.d(0), 3)$$, 'property not found');
+select t.throws('B cannot list A''s inventory by property id', $$select * from public.list_inventory(t.u(101))$$, 'property not found');
+
 -- ================================================================== structure: privileges and function hygiene
 select t.as_admin();
 select t.q_eq('RLS enabled on all four new tables', $$select count(*)::text from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relname in ('maintenance_work_orders','inventory_items','inventory_movements','staff_shifts') and c.relrowsecurity$$, '4');

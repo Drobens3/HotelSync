@@ -18,9 +18,11 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 12:27 UTC** (exit code 0):
 
 ```text
+(node:29514) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
 PASS "src/components/weather/WeatherCard.tsx" -> ok
 PASS "docs/how-it-works.md" -> ok
 PASS "../etc/passwd" -> traversal_or_not_normalized

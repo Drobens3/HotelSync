@@ -19,9 +19,11 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 12:27 UTC** (exit code 0):
 
 ```text
+(node:29557) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
 OK   button "Check in guest"   124x44
 FAIL button "More actions"     28x28
 FAIL a      "details"          37x15
@@ -31,6 +33,8 @@ OK   a      "Rooms"            77x48
 OK   a      "Agents"           77x48
 OK   a      "More"             77x48
 6/8 targets meet 44x44 (viewport 390x664, defaultBrowserType webkit replaced by chromium)
+(node:29546) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
 ```
 
 ## Result

@@ -21,12 +21,14 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 12:27 UTC** (exit code 0):
 
 ```text
+(node:28825) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
 PASS non-admin approval refused: { ok: false, reason: 'forbidden' }
 PASS approval for different content refused: { ok: false, reason: 'hash_mismatch' }
-PASS approved → one commit: c9e896ec3 calls: [
+PASS approved → one commit: cde8e25fb calls: [
   'GET /git/ref/heads/main',
   'GET /git/commits/c0',
   'POST /git/blobs',
