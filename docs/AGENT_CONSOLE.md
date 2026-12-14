@@ -102,12 +102,14 @@ Owner decision (2026-12-14): `.tsx`, `.md` and `.json` stay editable "with stric
 
 | Variable | Required | Notes |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | for chat | Secret. If it is missing, the API returns `503 ai_not_configured` and the UI shows the same message |
+| `AI_LIVE_ENABLED` | for chat | Must be exactly `true` to allow any Claude call. **Default off** (owner decision, ADR-013): while off, the API returns `503 ai_not_configured` with the reason `live_ai_disabled`, and no request is sent |
+| `ANTHROPIC_API_KEY` | for chat | Secret. If it is missing, the API returns `503 ai_not_configured` (`missing_api_key`) and the UI shows the same message |
+| `AI_USAGE_SIGNING_SECRET` | for chat | Secret, at least 32 characters. Signs every usage record (ADR-016); the same value goes into Supabase Vault with `supabase/manual/set-ai-usage-signing-secret.sql`. Missing → `503` (`missing_signing_secret`) |
 | `GITHUB_TOKEN` | for approve | Secret. Fine-grained, this repository only, Contents read/write, Metadata read, **no Workflows**, with an expiry |
 | `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH` | for approve | `Drobens3` / `HotelSync` / `main` (ADR-008). If missing, the API returns `503 github_not_configured` |
 | `NETLIFY_API_TOKEN`, `NETLIFY_SITE_ID` | optional | Used for verified deploy status. Without them the state is always reported as `unverified` |
-| `AI_DAILY_BUDGET_CENTS_DEV_AGENTS` | optional | Default 500 ($5/day, ADR-013 proposal). The cap is platform-wide for development agents and resets at the UTC day boundary |
-| `ANTHROPIC_API_URL`, `GITHUB_API_URL`, `NETLIFY_API_URL` | **tests only** | Point the code at local mock servers. Leave them unset in production |
+| `AI_DAILY_BUDGET_CENTS_DEV_AGENTS` | optional | Default 50 (US$0.50/day, the owner's cap, ADR-013). The cap is platform-wide for development agents and resets at the UTC day boundary |
+| `ANTHROPIC_API_URL`, `GITHUB_API_URL`, `NETLIFY_API_URL` | **tests only** | Point the code at local mock servers. Honoured only for loopback addresses (`127.0.0.1`, `localhost`, `[::1]`); any other value is ignored. Leave them unset in production |
 
 ## Enabling it for the demo
 

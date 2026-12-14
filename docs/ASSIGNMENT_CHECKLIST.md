@@ -1,7 +1,7 @@
 # University Assignment Checklist
 
 Status values: **Done** (evidence linked and verified) · **In progress** · **Not started** · **Blocked** (reason given) · **Waiting on owner**.
-A requirement is marked Done only when it has evidence. Last updated: 2026-12-14, at the end of Phases 4–7.
+A requirement is marked Done only when it has evidence. Last updated: 2026-12-14, at the end of Phase 8 preparation (deployment itself waits on the owner's accounts).
 
 | # | Requirement | Status | Implementation file / evidence | Verification method | Remaining work |
 |---|---|---|---|---|---|
@@ -26,7 +26,7 @@ A requirement is marked Done only when it has evidence. Last updated: 2026-12-14
 | 19 | Development orchestrator | Done (definition) | `.claude/agents/orchestrator.md`, skill `agent-orchestration` | Wave-planner example executed | Use in Phases 3–9 with recorded waves |
 | 20 | Parallel agent execution | Done | Phase 3 waves; Phases 4–7: 5 interviews in parallel, then Ellis/Miles/Pip/Atlas/Nova in parallel, then two full-stack agents (`PROGRESS.md`) | Agent reports summarized in PROGRESS.md | Continue in Phases 8–9 |
 | 21 | Peer reviews | In progress | Vera's Phase 3 review and re-review (GO); Vera's Phase 4–7 review: GO with conditions; fixes in `SECURITY.md`; Quinn's test review; validators that cross-check agent tools against SQL | Findings fixed and re-verified | Re-review after any fixes |
-| 22 | Netlify deployment | In progress (configured, not deployed) | `netlify.toml`, `netlify/functions/`, `docs/DEPLOYMENT.md` | Unit + live function tests; header delivery unverified until deploy | Owner connects Netlify; merge to `main` needs authorization |
+| 22 | Netlify deployment | Waiting on owner (configured, not deployed) | `netlify.toml`, `netlify/functions/`, `docs/DEPLOYMENT.md` (§10 free-tier limits, §11 verification), `scripts/check_netlify_toml.py`, `scripts/verify_deploy.mjs` | Unit + live function tests; `check_netlify_toml.py` 27 rules passed; header delivery unverified until deploy | Owner creates the free Netlify site from `main` and sets the variables; then `node scripts/verify_deploy.mjs <url>` |
 | 23 | PWA installation | Done (Chromium) | `public/manifest.webmanifest`, `public/sw.js`, icons; install guidance on How It Works | `e2e/pwa.spec.ts`: manifest installable, SW controls the page (14 passed) | Real iPhone/Android install by the owner |
 | 24 | Offline fallback | Done | `public/offline.html`, cached app shell, `OfflineBanner` | `e2e/pwa.spec.ts` offline tests (Chromium desktop + Pixel 7) | — |
 | 25 | Development Agent Console | Done (local; Claude/GitHub mocked) | `/agents` (`src/routes/AgentsConsole.tsx`), `netlify/functions/dev-*.mts`, `docs/AGENT_CONSOLE.md` | `21_dev_console.sql`, unit tests, `live-dev-console.mts` (PASSED) | Owner sets `ANTHROPIC_API_KEY` + `GITHUB_TOKEN` in Netlify |
@@ -40,8 +40,8 @@ A requirement is marked Done only when it has evidence. Last updated: 2026-12-14
 | 33 | Resources page | Done | `src/routes/Resources.tsx` (`/resources`), official links from `docs/research/*` | `e2e/a11y.spec.ts` (Open-Meteo link, 0 axe violations) | — |
 | 34 | Browser testing (real browsers) | Done (Chromium) | `e2e/*.spec.ts` against the real local stack | 40 passed, 1 skipped; PWA 14 passed (PROGRESS.md) | WebKit/Safari; hosted deploy |
 | 35 | Mobile testing | Done (emulation) | Pixel 7 emulation in the main and PWA suites | Passed | Real devices (owner) |
-| 36 | Security testing | Done (local) | 16 SQL test files (665 checks), `e2e/security.spec.ts`, `operations.spec.ts` (housekeeping without PII), `live-hotel-agents.mts` (prompt injection, role, hash, replay), Vera's reviews | All passing | Hosted configuration |
+| 36 | Security testing | Done (local) | 17 SQL test files (677 checks, including `15_signed_ai_usage.sql`), `e2e/security.spec.ts`, `operations.spec.ts` (housekeeping without PII), `live-hotel-agents.mts` (prompt injection, role, hash, replay), Vera's reviews | All passing | Hosted configuration |
 | 37 | Documentation and evidence of collaboration | In progress | `docs/`, `PROGRESS.md`, `DECISIONS.md` | `scripts/validate_docs.py` | Continues every phase |
-| 38 | Hotel operations agents (15) — separate runtime system | Done (local; Claude mocked) | `hotel-agents/` (registry, tools, prompts), `knowledge/hotel/`, runtime `netlify/lib/hotelAgents/`, UI `/hotel-agents`, `docs/AI_AGENTS.md` | `validate_hotel_agents.py`, `31_hotel_agents.sql`, unit tests, `live-hotel-agents.mts` 18/18 | Real Claude calls after the owner sets the key |
+| 38 | Hotel operations agents (15) — separate runtime system | Done (local; Claude mocked) | `hotel-agents/` (registry, tools, prompts), `knowledge/hotel/`, runtime `netlify/lib/hotelAgents/`, UI `/hotel-agents`, `docs/AI_AGENTS.md` | `validate_hotel_agents.py`, `31_hotel_agents.sql`, unit tests, `live-hotel-agents.mts` 20/20 (includes signed usage and the live-AI switch) | Real Claude calls after the owner sets the key |
 | 39 | Demo hotel data (HotelSync Grand Hotel) | Done | `private.seed_demo_property` through `create_organization(..., true)` (ADR-012) | `05_create_organization.sql`, e2e dashboard (150 rooms) | — |
 | 40 | `netlify.toml` (mandatory path) | Done | `netlify.toml` | Knowledge validator 9/9, `tomllib` | Verify on the first deploy |
