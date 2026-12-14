@@ -6,6 +6,7 @@ from sqlalchemy import select
 from app.api.deps import PropertyContext, require_property_permission
 from app.models import Guest, Reservation, ReservationRoom, Room, RoomType
 from app.models.enums import ReservationStatus
+from app.services.dashboard import business_date
 
 router = APIRouter(prefix="/rooms", tags=["rooms"])
 
@@ -36,6 +37,13 @@ def list_rooms(ctx: PropertyContext = Depends(require_property_permission("rooms
                    Reservation.status == ReservationStatus.CHECKED_IN)
         ).all()
     }
+    today = business_date(db, ctx.property)
+    reserved = set(db.execute(
+        select(ReservationRoom.room_id).join(Reservation, Reservation.id == ReservationRoom.reservation_id)
+        .where(ReservationRoom.property_id == ctx.property_id, ReservationRoom.is_active,
+               ReservationRoom.arrival_date == today,
+               Reservation.status.in_((ReservationStatus.PENDING, ReservationStatus.CONFIRMED)))
+    ).scalars())
     rows = db.execute(
         select(Room, RoomType).join(RoomType, RoomType.id == Room.room_type_id)
         .where(Room.property_id == ctx.property_id, Room.is_active).order_by(Room.floor, Room.number)
@@ -44,6 +52,7 @@ def list_rooms(ctx: PropertyContext = Depends(require_property_permission("rooms
         {"id": str(r.id), "number": r.number, "floor": r.floor, "room_type": t.name, "room_type_code": t.code,
          "max_occupancy": t.max_occupancy, "base_rate_minor": t.base_rate_minor,
          "occupancy_status": r.occupancy_status, "housekeeping_status": r.housekeeping_status,
-         "maintenance_status": r.maintenance_status, "current_guest": in_house.get(r.id)}
+         "maintenance_status": r.maintenance_status, "current_guest": in_house.get(r.id),
+         "reserved_today": r.id in reserved}
         for r, t in rows
     ]

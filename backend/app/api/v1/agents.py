@@ -106,6 +106,7 @@ def list_agents(ctx: PropertyContext = Depends(require_property_permission("agen
     agents = _agents(ctx)
     return {
         "emergency_stop": paused,
+        "can_manage": "agents:manage" in ctx.permissions,
         "agents": [_agent_out(ctx, agents[d.key], paused) for d in AGENTS if d.key in agents],
     }
 
@@ -158,6 +159,7 @@ def get_agent(key: str, ctx: PropertyContext = Depends(require_property_permissi
     return {
         **_agent_out(ctx, agent, bool(settings and settings.ai_agents_paused)),
         "system_prompt": d.system_prompt,
+        "can_manage": "agents:manage" in ctx.permissions,
         "configuration": {
             "max_tasks_per_day": config.max_tasks_per_day if config else None,
             "max_tokens_per_day": config.max_tokens_per_day if config else None,
