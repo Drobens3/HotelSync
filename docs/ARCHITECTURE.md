@@ -1,7 +1,7 @@
 # HotelSync Architecture
 
 Owner: Rowan (software-architect). Reviewed by Vera (security-engineer). Status: **Phase 3 baseline** (2026-12-14).
-Decisions referenced: [DECISIONS.md](DECISIONS.md) ADR-001…ADR-012. Research: [research/](research/).
+Decisions referenced: [DECISIONS.md](DECISIONS.md) ADR-001…ADR-018. Research: [research/](research/).
 
 ## 1. System overview
 
@@ -193,3 +193,64 @@ Owner: Pip (pwa-mobile-engineer). Files: `public/manifest.webmanifest`, `public/
 - **Updates:** registered in production builds only, with `updateViaCache: 'none'`. A new worker waits; `UpdateToast` offers "Reload", which sends `SKIP_WAITING` and reloads once. Old `hotelsync-*` caches are deleted on `activate`. Bump `VERSION` in `sw.js` when caching rules or the precache list change.
 - **Offline UX:** `OfflineBanner` (navigator.onLine) says changes can't be saved; `useOnlineStatus()` is available to disable mutating controls. `clearPwaCaches()` should be called on sign-out.
 - **Tests:** Vitest (`src/pwa/register.test.ts`, `src/components/OfflineBanner.test.tsx`) and real-Chromium `e2e/pwa.spec.ts` via `playwright.pwa.config.ts`. iOS Safari is not covered by automated tests; verify on a real device.
+
+## 10. Phase 10 — free in-app operations expansion (ADR-017)
+
+Status: design accepted 2026-12-14; implementation in progress (Ellis's migration was being written in parallel; exact table and RPC names follow that migration). Payments, subscriptions and channel integrations are **not** part of this phase (ADR-018, Proposed).
+
+**New data areas and where they live.** All new data lives in Supabase Postgres. No new external service, secret or Netlify environment variable is added.
+
+| Area | Lives in | Writes | Reads |
+|---|---|---|---|
+| Maintenance work orders | `public` tenant table (`organization_id`, `property_id`, optional `room_id`) | `public` invoker RPC → `private` definer impl + `audit_logs` | RLS, members of the organization |
+| Inventory items | `public` tenant table | RPC (`owner`/`manager`) | RLS; unit cost limited to `owner`/`manager`/`accountant` (proposal) |
+| Inventory stock ledger | `public` **append-only** table (shared append-only trigger, like `folio_entries`) | movement RPC only; corrections are compensating rows | RLS; on-hand = `sum(quantity)` |
+| Staff shifts | `public` tenant table (member `user_id`, UTC `timestamptz`) | RPC (`owner`/`manager`) | RLS |
+| Forecast | nothing stored; `security invoker` RPC computes it on request with the ADR-017 formula | — | RLS applies to the underlying reservations and rooms |
+| Analytics reports | nothing stored; fixed `security invoker` report RPCs | — | RLS |
+
+Rules that carry over unchanged:
+- Composite foreign keys to `properties(id, organization_id)`.
+- No client `INSERT`/`UPDATE`/`DELETE` grants on the new tables.
+- No guest PII and no link to `guests` (so ADR-014 does not need to grow).
+- Money is integer minor units + currency; quantities are integers in a base unit.
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser (untrusted)"]
+    UI["Maintenance / Inventory / Shifts / Forecast / Reports pages"]
+  end
+  subgraph Netlify
+    HA["/api/hotel-agents/* (existing)<br/>Max, Ivo, Sam, Rhea, Ada"]
+  end
+  subgraph Supabase
+    RPC["public invoker RPCs<br/>(validate, role check)"]
+    PRIV["private definer impls<br/>+ audit_logs"]
+    T[("work orders · items · stock ledger (append-only) · shifts<br/>RLS by organization")]
+  end
+  UI -->|user JWT| RPC
+  HA -->|"read tools: user JWT"| RPC
+  HA -->|"write tools: proposal only;<br/>runs after hash-bound human approval, as approver"| RPC
+  RPC --> PRIV --> T
+  RPC -->|"forecast / reports (security invoker, read-only)"| T
+```
+
+**Agent tool flow: unchanged.** The upgraded agents (maintenance, inventory, staff-management, revenue, analytics) use the same runtime as the other hotel agents ([AI_AGENTS.md](AI_AGENTS.md), "Runtime design"):
+- role-filtered tools;
+- server-injected `organization_id`/`property_id`;
+- read tools run as the user;
+- write tools only create a proposal, which runs after a hash-bound, single-use, expiring approval by a human in the tool's `approver_roles`;
+- the ADR-013/016 spending caps and signed usage records apply.
+
+Rhea's forecast tool is read-only; Rhea still cannot change rates. Ada has only the fixed report RPCs, with no free-form queries. Hotel agents still get no GitHub, deploy or SQL tools (ADR-003).
+
+**Risks and mitigations (Phase 10):**
+
+| Risk | Mitigation |
+|---|---|
+| Stock rewritten to hide losses | Append-only ledger + trigger; compensating entries only; audit log |
+| Negative or double-counted stock under concurrent movements | Row lock on the item in the movement RPC; unique idempotency key (the proposal id for agent writes) |
+| Guest PII leaking into free-text fields | Length caps, UI guidance, no guest foreign key; Vera reviews (cannot be fully enforced in the database) |
+| Forecast mistaken for a guarantee | Inputs returned with every value; UI labels it an estimate; formula pinned by tests |
+| Agent writes without consent (prompt injection) | Existing proposal → hash-bound approval flow; validator checks that every new write tool has `approver_roles` |
+| Database growth on the free plan (500 MB) | Small integer rows; growth to be measured after deployment (not measured yet) |

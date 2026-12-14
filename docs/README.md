@@ -25,6 +25,7 @@
 | Anthropic Claude API | [research/claude-api.md](research/claude-api.md) | Nova, Rowan |
 | Open-Meteo | [research/open-meteo.md](research/open-meteo.md) | Miles |
 | Netlify | [research/netlify.md](research/netlify.md) | Finn, Rowan |
+| Commercial expansion (deferred, ADR-018) | [research/commercial-expansion.md](research/commercial-expansion.md) | Rowan |
 | Supabase | [research/supabase.md](research/supabase.md) | Sage, Ellis |
 | GitHub REST API | [research/github-rest-api.md](research/github-rest-api.md) | Nova, Vera |
 | Progressive Web Apps (MDN) | [research/pwa.md](research/pwa.md) | Pip |
