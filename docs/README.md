@@ -8,7 +8,7 @@
 - [INTERVIEWS.md](INTERVIEWS.md) — **mandatory pre-build agent interview prompts**
 - [DEMO_SCRIPT.md](DEMO_SCRIPT.md) — 12–15 minute presenter script: timings, requirement numbers, Plan B for each hosted, key or token step
 - [DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md) — screenshots to capture for submission, and how to run the demo locally
-- [COLLABORATION.md](COLLABORATION.md) — how the team worked in Phases 1–8: agents, waves, handoffs, reviews, corrections, interruptions
+- [COLLABORATION.md](COLLABORATION.md) — how the team worked in Phases 1–10: agents, waves, handoffs, reviews, corrections, interruptions
 - [ENVIRONMENT.md](ENVIRONMENT.md) — environment variables and manual service setup
 
 ## Development agent team (Team A)
@@ -41,10 +41,11 @@
 - [DEPLOYMENT.md](DEPLOYMENT.md) — Netlify and hosted Supabase setup (owner steps)
 - [AI_AGENTS.md](AI_AGENTS.md) — Team B hotel operations agents (registry, tools, runtime, safety model, costs)
 - [AGENT_CONSOLE.md](AGENT_CONSOLE.md) — Development Agent Console (`/agents`): flow, approval, commit, limits
+- Phase 10 operations expansion (free, in-app; ADR-017): work orders, inventory, shifts, forecast and reports are described in [DATABASE.md](DATABASE.md) "Operations expansion", [AI_AGENTS.md](AI_AGENTS.md) "Phase 10 operations tools" and [ARCHITECTURE.md](ARCHITECTURE.md) §10. Deferred payments, subscriptions and channels: [DECISIONS.md](DECISIONS.md) ADR-018
 
 ## Evidence
 - [evidence/interviews/](evidence/interviews/) — saved pre-build interview answers (Rowan, Miles, Vera, Pip, Ellis)
-- [evidence/local-demo/README.md](evidence/local-demo/README.md) — local screenshots index (Phase 9, in progress)
+- [evidence/local-demo/README.md](evidence/local-demo/README.md) — local screenshots index (Phase 9; the Phase 10 operations screens have no captures yet)
 
 ## Validation scripts
 - `python3 scripts/validate_agents.py` — agents, skills and knowledge folder structure

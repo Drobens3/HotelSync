@@ -571,3 +571,127 @@ None. Nothing paid was provisioned.
 
 ### Next phase
 - **Phase 10:** commercial expansion (future, not started).
+
+---
+
+## Phase 10 — Operations expansion (free, in-app) and commercial deferrals
+
+**Status:** **In progress, not complete.** Built in WIP commits. Vera's review fixes are being applied. Vera's UI review and Quinn's full verification are pending. There is no final commit yet. · **Date:** 2026-12-14 · **Owner scope decision:** "Free in-app features" only ($0, no outside services).
+
+### Completed
+- **Scope (ADR-017, Accepted).** Five areas, all inside the existing Netlify and Supabase free stack: maintenance work orders, inventory with an append-only stock ledger, staff shifts, a deterministic occupancy forecast (a pickup-average model, labelled as an estimate), and fixed analytics reports. No new secret, environment variable, external host or paid resource was added. Source: [DECISIONS.md](DECISIONS.md) ADR-017.
+- **Deferred (ADR-018, Proposed, not built).** Payments, subscriptions and SaaS billing, and channel integrations. Research is blocked: `docs.stripe.com` and `www.pcisecuritystandards.org` could not be reached (`getaddrinfo ENOTFOUND`, 2026-12-14). Channel and OTA documentation was not attempted. The ADR holds design requirements only, and no vendor fact is verified. Source: [research/commercial-expansion.md](research/commercial-expansion.md).
+- **Database.** `supabase/migrations/20261220000001_operations_expansion.sql`: four tenant tables (`maintenance_work_orders`, `inventory_items`, `inventory_movements`, `staff_shifts`), write RPCs as `security invoker` wrappers over `private` definer implementations, and read RPCs for the list, staffing summary, forecast and analytics. Rules: [DATABASE.md](DATABASE.md) "Operations expansion".
+- **Hotel-agent tools.** `supabase/migrations/20261220000002_hotel_agent_ops_tools.sql`. The catalogue grew from 21 to 33 tools, of which 16 are write tools, and every write needs human approval. Max, Ivo, Sam, Rhea and Ada moved from limited to active. Echo checked `hotel-agents/registry.json`: 12 active and 3 limited (Grace, Nyx, Cyrus). Rules: [AI_AGENTS.md](AI_AGENTS.md) "Phase 10 operations tools".
+- **Screens.** `/maintenance`, `/inventory`, `/shifts` and `/reports`, in `src/routes/{Maintenance,Inventory,Shifts,Reports}.tsx`. The data layer is `src/lib/opsExpansion.ts`, which calls the RPCs directly, so these screens do not need the Functions host.
+- **Architecture record.** ADR-017 was amended after implementation (Rowan), so it matches the migration. ARCHITECTURE §10 was added ([ARCHITECTURE.md](ARCHITECTURE.md)).
+- **Documentation (Echo).** `ROADMAP.md` (Phase 10 row), `ASSIGNMENT_CHECKLIST.md` (rows 20, 21, 36–38, 42, 43; new rows 44 and 45), `DEMO_SCRIPT.md` (Section 9a, Phase 10 demo, with the timing table kept at 15:00; stale agent counts corrected), `DEMONSTRATION_CHECKLIST.md` (rows 24 and 25), `COLLABORATION.md` (Phase 10 section), and the `docs/README.md` index.
+
+### Files
+- Changed in the Phase 10 commits: 56 paths, from `git diff --name-only 80c6aac HEAD` (checked 2026-12-14). The full list is in that command's output. Main groups:
+  - **Decisions and docs:** `docs/DECISIONS.md`, `docs/ARCHITECTURE.md` (§10), `docs/DATABASE.md`, `docs/AI_AGENTS.md`, `docs/research/commercial-expansion.md`, `docs/README.md`, and the Phase 10 updates to `docs/ROADMAP.md`, `docs/ASSIGNMENT_CHECKLIST.md`, `docs/DEMO_SCRIPT.md`, `docs/DEMONSTRATION_CHECKLIST.md`, `docs/COLLABORATION.md`, `docs/PROGRESS.md`.
+  - **Migrations:** `supabase/migrations/20261220000001_operations_expansion.sql`, `supabase/migrations/20261220000002_hotel_agent_ops_tools.sql`.
+  - **Tests:** `supabase/tests/41_operations_expansion.sql`, `supabase/tests/42_hotel_agent_ops_tools.sql`, `e2e/operations-expansion.spec.ts`, `src/routes/OperationsScreens.test.tsx`, `src/lib/opsExpansion.test.ts`, `src/components/ops.test.tsx`, `netlify/lib/hotelAgents/hotelAgents.test.ts`, `src/routes/HotelAgents.test.tsx`.
+  - **Agents:** `hotel-agents/registry.json`, `hotel-agents/tools.json`, `hotel-agents/prompts/{analytics,inventory,maintenance,revenue,staff-management}.md`, `knowledge/hotel/{analytics,inventory,maintenance,revenue,staff-management}/`, `netlify/generated/hotel-agents.json`, `netlify/lib/hotelAgents/{tools,validate}.ts`, `scripts/validate_hotel_agents.py`.
+  - **App:** `src/router.tsx`, `src/components/{AppShell,OpsFields,ProposalArgs}.tsx`, `src/lib/{opsExpansion,opErrors,roles,proposalArgs,safeUrl}.ts`, `src/routes/{Maintenance,Inventory,Shifts,Reports,HotelAgents,AgentsConsole}.tsx`. `AgentsConsole.tsx` is in the console area, so it is in Vera's review scope.
+- Other engineers may still be committing to `src/**` and `supabase/**`, so the file list can change until the final commit.
+
+### Agents, waves and handoffs
+The commit messages do not name agents. The agent assignments below come from the orchestrator's brief, not from the repository.
+
+| Wave | Agents | Work | Handoff |
+|---|---|---|---|
+| 1 | **Rowan**, **Ellis** | Rowan: ADR-017/018, commercial research, ARCHITECTURE §10 (`47a4d1f`, `6a8f5a2`). Ellis: operations migration and 41 SQL checks (`d88f998`) | Rowan reconciled ADR-017 with the migration as built |
+| 2 (two tasks in parallel) | **Alex** (both tasks, per the brief) | Operations screens (`510f412`); hotel-agent operations tools, migration 42 and 131 SQL checks (`6f837dd`); interim UI and tool edits (`5c558a2`, labelled incomplete) | → Vera (review); → Quinn (verification, pending) |
+| Review | **Vera** | Backend and agent-tool review: GO with conditions | Fixes for L1–L5 and I1 in progress; L6 is a documented limitation |
+| Integration | not recorded | Review fixes and docs (`d04fe67`, labelled incomplete) | → Echo (documentation check) |
+| Docs | **Echo** | This report and the documentation listed under Completed | → Kai |
+
+Fix owners for L1–L5 and I1 are not named in the repository or in the brief. Kai to confirm.
+
+### Peer reviews
+- **Vera, backend and agent tools: GO with conditions.** No critical, high or medium findings. The findings are L1–L6 and I1 (as stated in the brief).
+  - **Fixes in progress** (the brief's list): argument-aware approvers; a reserved idempotency-key prefix; a stronger card-number guard in SQL and TypeScript; a card-number guard on proposals; plain-text rendering and a human-readable approval card. The brief does not map each fix to L1–L5 or I1, so that mapping is unverified.
+  - **L6 (guest personal data in free text): open**, a documented limitation (see Known limitations).
+  - **Not in the record:** Vera's Phase 10 findings are not yet in the [SECURITY.md](SECURITY.md) review log (checked by Echo). The SECURITY.md item named L6 is a Phase 4–7 finding with a different meaning. Log the Phase 10 findings under a Phase 10 heading.
+- **Vera, UI review: pending.**
+- **Quinn, full verification: pending.**
+- **Echo, documentation review: this report.** Validator outputs are below.
+
+### Tests
+| Suite | Result | Status |
+|---|---|---|
+| `supabase/tests/41_operations_expansion.sql` | 294 checks (reported in commit `d88f998`) | Final run after the Vera fixes: **TBD (final verification)** |
+| `supabase/tests/42_hotel_agent_ops_tools.sql` | 131 checks (reported in commit `6f837dd`) | Final run: **TBD (final verification)** |
+| SQL suite (`bash supabase/tests/run.sh`) | Phase 8 recorded 17 files and 688 checks; Phase 10 adds files 41 and 42 | Final run: **TBD (final verification)** |
+| `e2e/operations-expansion.spec.ts` | 5 tests, reported as 5 passed at Wave 2, after axe fixes | Final run: **TBD (final verification)** |
+| Vitest (`npx vitest run`) | Phase 9 recorded 523 passed | Final run: **TBD (final verification)** |
+| Playwright e2e, PWA, type check, build, knowledge examples | Phase 8 and 9 recorded results | Final run: **TBD (final verification)** |
+| `python3 scripts/validate_hotel_agents.py` | OK. Output below (Echo, 2026-12-14) | Run by Echo |
+| `python3 scripts/validate_docs.py` | Output below (Echo, 2026-12-14) | Run by Echo |
+| `python3 scripts/check_required_files.py` | Output below (Echo, 2026-12-14) | Run by Echo |
+| Secret scan | Not run. Echo makes no commit, and CLAUDE.md requires the scan before every commit | Required before the final commit |
+
+`netlify.toml` is not in the Phase 10 diff, so `check_netlify_toml.py` was not re-run for this report.
+
+### Commits
+- **Phase 10 final commit: TBD (final verification).** Echo does not commit. This report is uncommitted.
+- WIP commits on branch `claude/wizardly-newton-irlke2`, oldest first. Push to GitHub was **not verified** by Echo.
+  - `47a4d1f` ADR-017/018, commercial research, DB layer in progress
+  - `d88f998` operations expansion DB layer (migration and 294 SQL checks)
+  - `6a8f5a2` reconcile ADR-017 and ARCHITECTURE §10 with the built migration
+  - `6f837dd` hotel-agent operations tools (12 new tools, migration, 131 SQL checks)
+  - `5c558a2` in-progress UI and hotel-agent tool edits (incomplete)
+  - `510f412` operations screens (maintenance, inventory, shifts, reports)
+  - `d04fe67` in-progress review fixes and docs (incomplete)
+  - `5563b41` human-readable proposal args, https guard for console links. This commit landed while the report was being written. It is the HEAD at the last check (2026-12-14). Other commits may have landed since.
+- **Uncommitted at the last check (not reviewed by Echo):** `supabase/migrations/20261220000003_phase10_review_fixes.sql` (new) and `supabase/tests/42_hotel_agent_ops_tools.sql` (modified). They appear to belong to the Vera fix work. Their tests are not in the numbers above.
+
+### Deployment
+None. Nothing is deployed. The Phase 8 owner actions are still outstanding. Phase 10 adds no new provisioned service.
+
+### Known limitations
+- **Forecast is an estimate.** It is a pickup average over the same weekday in the last 8 weeks. It does not model events, pricing or seasonality, and it is not validated. The demo property reports `no_history = true`, because its seeded reservations share one `created_at`, so the forecast falls back to rooms already on the books. Cancellations have no timestamp, so the pickup counts net bookings only (ADR-017, point 4).
+- **Sellable rooms** use the current out-of-order status for every date, because there is no dated out-of-order calendar.
+- **Shift overlap** ignores daylight-saving changes and is not checked across properties (ADR-017, point 6).
+- **Staff labels.** The screens show `Role ·1234`, built from the last four characters of the user id (`src/lib/opsExpansion.ts`). Co-workers' profiles are not readable, so names cannot be shown until the owner decides on a directory.
+- **L6 is open.** The free-text fields (work-order title, description and resolution note, shift note, movement note) can still hold guest details. The digit-run guard catches card-like numbers only. The database cannot prove that free text is free of personal data. This is enforced by UI guidance and review (ADR-017, point 5).
+- **Agents** can only propose writes. They cannot clear a work-order assignee, create inventory items or record unit costs. Rhea and Ada have no write or rate tool. Model-supplied user ids come from earlier tool results or from the user (DATABASE.md, "Limits that remain").
+- **Not verified:** the hosted site; any real Claude call for the Phase 10 tools; the final SQL, e2e and unit counts after the Vera fixes; the forecast's accuracy.
+- **Owner-side work** is unchanged: interview screenshots, and the Phase 8 hosted setup.
+
+### Decisions
+- **ADR-017 Accepted** (owner, 2026-12-14): free in-app scope. Amended after implementation by Rowan.
+- **ADR-018 Proposed:** payments, subscriptions and channel integrations are deferred. Each part needs owner approval, Vera's review and its own ADR.
+- **Pending owner decision:** a same-organization member-directory RPC, so staff names show instead of `Role ·1234`.
+- **Open ADR text item:** ADR-003 names `src/agents/hotel-operations/` and `knowledge/hotel-operations/`. The build uses `hotel-agents/` and `knowledge/hotel/` (per AI_AGENTS.md). Kai or Rowan to amend.
+- **Open documentation item (DATABASE.md, not edited by Echo):** its "Validation" section says 27 example cases. `validate_hotel_agents.py` reports 38.
+
+### Required owner actions
+1. Decide on the member-directory RPC (staff names) or keep the short ids.
+2. Phase 8 hosted setup is still outstanding. A hosted demo of Phase 10 needs it.
+3. For ADR-018: decide whether any part is pursued. Each needs accounts, costs, legal terms and a merchant-of-record decision. None is approved.
+4. Rehearse DEMO_SCRIPT Section 9a once Phase 10 is final.
+
+### Validator output (Echo, 2026-12-14)
+
+```text
+$ python3 scripts/validate_docs.py
+markdown files: 213, links: 604, external: 5, broken internal: 0          (exit 0)
+
+$ python3 scripts/check_required_files.py
+OK      docs/ROADMAP.md  (later phase)
+required now: 44/44 present; later-phase paths reported, not enforced      (exit 0)
+
+$ python3 scripts/validate_hotel_agents.py
+agents=15 tools=33 (write=16) example cases=38
+rpc_args checked against supabase/migrations signatures: 24 tools
+OK — all hotel agent checks passed                                          (exit 0)
+```
+
+Echo did not run the external link check (`--external`). The 5 external links are unverified.
+
+### Next phase
+- **Phase 10 completion (Kai):** verify the Vera fixes and log the Phase 10 findings in SECURITY.md; Vera's UI review; Quinn's full verification (SQL 41 and 42, the e2e spec, Vitest, Playwright, PWA, type check, build, knowledge examples); replace every **TBD (final verification)** with a real result; run the secret scan; make the final commit; Echo's final documentation check before that commit.
+- **Commercial parts (ADR-018):** no phase is scheduled. Each waits for owner approval and for the research blockers to be cleared.
+- ROADMAP has no phase after Phase 10.

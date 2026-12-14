@@ -1,6 +1,6 @@
 # University Demonstration — Presenter Script (12–15 minutes)
 
-**Owner:** Echo (documentation-validator) · **Prepared:** 2026-12-14 (Phase 9) · **Requirement numbers** refer to [ASSIGNMENT_CHECKLIST.md](ASSIGNMENT_CHECKLIST.md).
+**Owner:** Echo (documentation-validator) · **Prepared:** 2026-12-14 (Phase 9; Section 9a for Phase 10 added, Phase 10 in progress) · **Requirement numbers** refer to [ASSIGNMENT_CHECKLIST.md](ASSIGNMENT_CHECKLIST.md).
 
 **Sources checked while writing:** [PROGRESS.md](PROGRESS.md) (phase reports, test tables), [DECISIONS.md](DECISIONS.md), [SECURITY.md](SECURITY.md), [DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md), [AGENT_CONSOLE.md](AGENT_CONSOLE.md), [AI_AGENTS.md](AI_AGENTS.md), [DEPLOYMENT.md](DEPLOYMENT.md), [INTERVIEWS.md](INTERVIEWS.md), [expert-roster.md](expert-roster.md), and the repository files named below. Every file path and count in this script was checked against the repository on 2026-12-14.
 
@@ -20,6 +20,8 @@ Read this before you present. The honest position on 2026-12-14 is:
 | Open-Meteo weather | **Live call verified** against the real API. The in-app card needs a Functions host (see Section 4) | PROGRESS Phases 4–7 and 8 (live tests PASSED) |
 | Google sign-in | **Not verified end to end.** The redirect to Google is skipped locally | PROGRESS Phase 3 |
 | Real iPhone or Android install | **Not verified.** Owner task | [DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md) items 20–21 |
+| Phase 10 operations screens (work orders, inventory, shifts, forecast, reports) and their agent tools | **Built locally; not final.** Vera's UI review and Quinn's verification are pending, and the final test numbers are **TBD (final verification)**. Staff are shown as a role and a short id, not by name (owner decision pending) | [PROGRESS.md](PROGRESS.md) Phase 10, [DECISIONS.md](DECISIONS.md) ADR-017 |
+| Payments, subscriptions, channel integrations | **Not built, deliberately deferred** (owner scope: free in-app only). Do not present them as features | [DECISIONS.md](DECISIONS.md) ADR-018 (Proposed) |
 | Interview screenshots | **Owner's task.** The answers are saved as Markdown | [INTERVIEWS.md](INTERVIEWS.md), `docs/evidence/interviews/` |
 
 **Labels used in this script**
@@ -67,11 +69,14 @@ Checklist before you start:
 | 5 | GitHub and the Development Agent Console | 4:30–7:00 | 3, 25–31 |
 | 6 | Claude Code collaboration evidence | 7:00–8:00 | 4, 19–21, 37 |
 | 7 | Hotel PMS workflows | 8:00–10:00 | 1, 15, 39 (tests: 36) |
-| 8 | 15 hotel operations agents and their safety model | 10:00–12:00 | 38 |
-| 9 | Security and cost controls | 12:00–13:15 | 15, 16, 18, 36, 38 |
-| 10 | PWA and offline | 13:15–13:45 | 23, 24, 35 |
-| 11 | Tests and quality | 13:45–14:30 | 10, 34, 35, 36 |
+| 7A | Phase 10 operations: work orders, inventory, shifts, forecast, reports (added in Phase 10) | 10:00–10:45 | 1, 38 |
+| 8 | 15 hotel operations agents and their safety model | 10:45–12:30 | 38 |
+| 9 | Security and cost controls | 12:30–13:30 | 15, 16, 18, 36, 38 |
+| 10 | PWA and offline | 13:30–14:00 | 23, 24, 35 |
+| 11 | Tests and quality | 14:00–14:30 | 10, 34, 35, 36 |
 | 12 | Close: status, limits, next steps | 14:30–15:00 | 37 |
+
+Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the total stays at 15:00. Sections 8, 9 and 11 are marked with their new lengths below.
 
 ---
 
@@ -201,7 +206,29 @@ Checklist before you start:
 
 ---
 
-## 10. Section 8 — The 15 hotel operations agents and their safety model (2:00)
+## 9a. Section 7A — Phase 10 operations: work orders, inventory, shifts, forecast, reports (0:45)
+
+**Proves:** 1 (application, extended), 38 (hotel operations agents, with the Phase 10 tools). **Status:** built locally. Vera's UI review and Quinn's verification are pending, so present this segment as in progress until [PROGRESS.md](PROGRESS.md) Phase 10 is final.
+
+**Show** (`[LOCAL]`: these screens call the Supabase RPCs directly through `src/lib/opsExpansion.ts`, so `npm run dev` is enough. Sign in as an owner or manager.)
+1. `/maintenance`: report a work order for a room, assign it to a member and move it to "in progress". Resolving or cancelling a work order does **not** return the room to service. A person does that on the Rooms screen. `[LOCAL]`
+2. `/inventory`: add an item, record a receipt, then usage that takes stock below the reorder level. Show the movement history. A mistake is corrected with a new movement; a recorded row is never edited. `[LOCAL]`
+3. `/shifts`: schedule a shift for a member, read the staffing summary, then cancel the shift. Cancelling keeps the row. Staff appear as a role and a short id (for example `Role ·1234`), not by name, until the owner decides on a member directory. `[LOCAL]`
+4. `/reports`: the occupancy forecast is labelled as an estimate. The demo hotel has no booking history for the pickup model, so it reports `no_history` and falls back to the rooms already on the books (ADR-017, point 4). Then show the analytics report. `[LOCAL]`
+5. `/hotel-agents` (optional): ask Max for the open work orders (a read tool). A write, such as a work order, a stock movement or a shift, appears as a proposal that a person with an allowed role must approve. `[KEY]` + `[FN]`. Without the key, show `hotel-agents/tools.json` (33 tools, 16 of them write tools) and say the live calls are not verified.
+
+**Say:** "These four operations areas use the same database, row-level security and audited stored procedures as the rest of the app. They need no new service and no paid resource. An agent can only propose a write, and a person approves it. The forecast is a simple, explainable estimate. We have not validated it against real bookings."
+
+**Plan B (recorded, not final):**
+- `supabase/tests/41_operations_expansion.sql` (294 checks reported in its WIP commit) and `supabase/tests/42_hotel_agent_ops_tools.sql` (131 checks reported in its WIP commit). Final run: **TBD (final verification)**.
+- `e2e/operations-expansion.spec.ts`: 5 tests, reported as passed at Wave 2. Final run: **TBD (final verification)**.
+- The rules are in [DATABASE.md](DATABASE.md) "Operations expansion", [AI_AGENTS.md](AI_AGENTS.md) "Phase 10 operations tools" and [ARCHITECTURE.md](ARCHITECTURE.md) §10.
+
+**Limits to say out loud:** no hosted run; no real Claude call for the Phase 10 tools; the forecast is unvalidated; no screenshots of these screens exist yet (DEMONSTRATION_CHECKLIST rows 24–25); payments, subscriptions and channel integrations are deferred (ADR-018).
+
+---
+
+## 10. Section 8 — The 15 hotel operations agents and their safety model (1:45)
 
 **Proves:** 38 (hotel operations agents, separate runtime).
 
@@ -221,15 +248,15 @@ Checklist before you start:
 4. Guest text is wrapped as untrusted data, and prompts forbid card numbers and revealing the system prompt.
 5. Spend is reserved before every call and capped (Section 9).
 
-**Plan B (recorded, mocked):** `netlify/tests/live-hotel-agents.mts` **21/21 PASS** against the real local database with **mocked Claude**. It covers prompt injection, a wrong hash, a replay refused with 409, and the live switch off (503, no Claude call) (PROGRESS Phase 8). Real Claude replies have **not** been tested. Say that the agents' conversational answers are unverified until the owner sets the key.
+**Plan B (recorded, mocked):** `netlify/tests/live-hotel-agents.mts` **21/21 PASS** against the real local database with **mocked Claude**. It covers prompt injection, a wrong hash, a replay refused with 409, and the live switch off (503, no Claude call) (PROGRESS Phase 8). That run predates the Phase 10 tools, which have not been run through it (**TBD (final verification)**). Real Claude replies have **not** been tested. Say that the agents' conversational answers are unverified until the owner sets the key.
 
-**Accuracy note:** the tool count is **21**, and nine agents have no write tool (Morgan, Concierge, Cora, Rhea, Grace, Ivo, Ada, Sam, Cyrus). Seven agents are `active` and eight are `limited` (`hotel-agents/registry.json`). The registry's `status_note` for each limited agent says what is missing (for example, no ticket table or no rate-plan RPC). Say that "limited" means the agent is advisory or read-only in those areas.
+**Accuracy note (Phase 10, checked 2026-12-14):** the catalogue has **33 tools, 16 of them write tools** (`hotel-agents/tools.json`). Seven agents have no write tool (Morgan, Cleo, Cora, Rhea, Grace, Ada, Cyrus). Twelve agents are `active` and three are `limited` (Grace, Nyx, Cyrus) in `hotel-agents/registry.json`. `python3 scripts/validate_hotel_agents.py` reports the same counts: 15 agents, 33 tools, 16 write. The registry's `status_note` for each limited agent says what it cannot do yet (for example, Nyx has no day close). Say that "limited" means the agent is advisory or read-only in those areas.
 
 **Digit-run rule, two layers:** the folio ledger rejects runs of 13 or more digits in free-text fields (`supabase/migrations/20261215000002_folios.sql`). The agent tool validator rejects 12 or more in `record_payment.reference` (`netlify/lib/hotelAgents/validate.ts`). Quote the rule that matches the screen you show.
 
 ---
 
-## 11. Section 9 — Security and cost controls (1:15)
+## 11. Section 9 — Security and cost controls (1:00)
 
 **Proves:** 15 (Supabase auth), 16 (email/password), 18 (one super administrator), 36 (security testing), 38 (agent safety).
 
@@ -264,7 +291,7 @@ Checklist before you start:
 
 ---
 
-## 13. Section 11 — Tests and quality (0:45)
+## 13. Section 11 — Tests and quality (0:30)
 
 **Proves:** 10 (worked examples), 34 (browser testing), 35 (mobile emulation), 36 (security testing).
 
@@ -275,6 +302,7 @@ Checklist before you start:
 - `npx playwright test --trace off`: recorded **40 passed, 1 skipped**. The skip is the Google redirect.
 - `python3 scripts/check_netlify_toml.py`: recorded **30 passed, 0 failed**. Re-run on 2026-12-14 by Echo.
 - `python3 scripts/validate_docs.py` and `python3 scripts/check_required_files.py`: 0 broken links; 44/44 required paths.
+- Phase 10 SQL files `41_operations_expansion.sql` and `42_hotel_agent_ops_tools.sql` are new in the suite: their final run is **TBD (final verification)**. The `688 checks` figure above is the Phase 8 result and does not include them.
 
 **Say:** "Every number is from a recorded run. The one skipped browser test is the real Google sign-in, which needs the owner's Google credentials."
 
@@ -288,7 +316,7 @@ Checklist before you start:
 
 **Show**
 - `docs/ASSIGNMENT_CHECKLIST.md`: the status of each requirement, with the items waiting on the owner.
-- `docs/ROADMAP.md`: Phase 8 is prepared and waits on deployment. Phase 9 is in progress.
+- `docs/ROADMAP.md`: Phase 8 is prepared and waits on deployment. Phase 9 is in progress. Phase 10 (free in-app operations, ADR-017) is in progress, with payments, subscriptions and channel integrations deferred (ADR-018).
 
 **Say:** "Here is what works now, locally and tested. Here is what needs the owner's accounts and keys: the hosted site, the live AI calls, the GitHub token, Google sign-in and the phone installs. We have not claimed any of those as working."
 
@@ -326,3 +354,7 @@ Checklist before you start:
 - "Google sign-in works": not verified end to end.
 - "It installs on iPhone and Android": not verified on real devices.
 - "Every test passes": say which suite, which environment, and that it is a recorded result when that is what it is.
+- "The forecast predicts revenue" or "is accurate": it is a labelled estimate, not validated against real bookings (ADR-017).
+- "Staff are named on the roster": they show a role and a short id until the owner decides on a member directory.
+- "Phase 10 is complete" or "deployed": it is in progress until the final verification and commit are recorded in PROGRESS.md.
+- "Payments, subscriptions or channel integrations work": they are deferred (ADR-018).

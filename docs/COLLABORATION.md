@@ -1,6 +1,6 @@
-# Team Collaboration Summary — Phases 1–8
+# Team Collaboration Summary — Phases 1–10
 
-**Prepared by:** Echo (documentation-validator), Phase 9 · **Date:** 2026-12-14 · **Scope:** how the team worked across Phases 1–8.
+**Prepared by:** Echo (documentation-validator), Phases 9 and 10 · **Date:** 2026-12-14 · **Scope:** how the team worked across Phases 1–10. Phase 10 is **in progress**, and its record is the WIP commit history plus the Phase 10 report in PROGRESS.md (final commit TBD).
 
 **Rule for this document:** every statement comes from [PROGRESS.md](PROGRESS.md), [DECISIONS.md](DECISIONS.md) or [SECURITY.md](SECURITY.md). Each phase links to the section it came from. Where a source is silent, this document says so. Nothing has been added from memory. Commit hashes were checked to exist in the repository on 2026-12-14.
 
@@ -10,20 +10,20 @@
 
 | Agent | Role | Recorded runs (source) |
 |---|---|---|
-| Kai (`orchestrator`) | Orchestrator; also ran as main session | Phases 1–8: planning, waves, fixes, WIP commits, reports ([PROGRESS.md](PROGRESS.md) each phase) |
+| Kai (`orchestrator`) | Orchestrator; also ran as main session | Phases 1–10: planning, waves, fixes, WIP commits, reports ([PROGRESS.md](PROGRESS.md) each phase). Phase 10: review-fix integration, WIP commits, Phase 10 report (in progress) |
 | Atlas (`agent-builder`) | Agent definitions; hotel agent definitions | Phase 2 (applied as main session); Phase 4–7 wave 1 (hotel agent definitions and validator) |
-| Rowan (`software-architect`) | Architecture | Phase 4–7 interview ([INTERVIEWS.md](INTERVIEWS.md) §1); Phase 1 research consolidation (main session) |
+| Rowan (`software-architect`) | Architecture | Phase 4–7 interview ([INTERVIEWS.md](INTERVIEWS.md) §1); Phase 1 research consolidation (main session); Phase 10 wave 1: ADR-017/018, commercial research, ARCHITECTURE §10, reconciliation of ADR-017 with the built migration |
 | Miles (`api-integration-engineer`) | Open-Meteo | Phase 4–7 interview and wave 1 (weather) |
-| Vera (`security-engineer`) | Security gate | Phase 3 review and re-review; Phase 4–7 review; Phase 8 review and re-review ([SECURITY.md](SECURITY.md) review log) |
+| Vera (`security-engineer`) | Security gate | Phase 3 review and re-review; Phase 4–7 review; Phase 8 review and re-review ([SECURITY.md](SECURITY.md) review log). Phase 10: review of the backend and agent tools (GO with conditions); UI review pending. Its Phase 10 findings are not yet in the SECURITY.md log |
 | Nova (`agent-console-engineer`) | Development Agent Console | Phase 4–7 wave 1; Phase 8 waves 1 and 3 |
 | Pip (`pwa-mobile-engineer`) | PWA and public pages | Phase 4–7 interview and wave 1 |
-| Ellis (`database-engineer`) | Database and RLS | Phase 3 waves 1 and 3; Phase 4–7 interview and wave 1 |
-| Alex (`full-stack-engineer`) | SPA and screens | Phase 3 waves 1 and 3; Phase 4–7 wave 2 (screens; hit the usage limit) |
+| Ellis (`database-engineer`) | Database and RLS | Phase 3 waves 1 and 3; Phase 4–7 interview and wave 1; Phase 10 wave 1 (operations migration and 41 SQL checks, commit `d88f998`) |
+| Alex (`full-stack-engineer`) | SPA and screens | Phase 3 waves 1 and 3; Phase 4–7 wave 2 (screens; hit the usage limit); Phase 10 wave 2 (operations screens; hotel-agent operations tools and migration 42) |
 | Finn (`netlify-engineer`) | Netlify configuration and functions | Phase 3 wave 1; Phase 8 waves 1 and 3 |
-| Quinn (`qa-engineer`) | End-to-end suite and QA | Phase 3 wave 2 (review found axe violations) |
+| Quinn (`qa-engineer`) | End-to-end suite and QA | Phase 3 wave 2 (review found axe violations); Phase 9 demo suite (`e2e/demo.spec.ts`, local screenshots). Phase 10: full verification **pending**; no Phase 10 run recorded yet |
 | Sable, Wren (designers) | Design | **No separate run recorded.** Phase 3: "Alex applied their skills" ([PROGRESS.md](PROGRESS.md) Phase 3, "Agents, waves and handoffs") |
 | Sage (`supabase-auth-engineer`) | Supabase Auth | **No wave is recorded as run by Sage.** Phase 1 lists her as a handoff target only |
-| Echo (`documentation-validator`) | Documentation checks | **No phase report records an Echo run before Phase 9.** Validators were run by Kai ([PROGRESS.md](PROGRESS.md) Phase 2 "Validation results") |
+| Echo (`documentation-validator`) | Documentation checks | Phase 9 and Phase 10 documentation work and validator runs (this summary, the checklist, the demo script). **No phase report records an Echo run before Phase 9.** Validators were run by Kai before that ([PROGRESS.md](PROGRESS.md) Phase 2 "Validation results") |
 | Second full-stack engineer | Hotel agent runtime | Phase 4–7 wave 2 (hit the usage limit) |
 
 Phases 1 and 2 ran without the project's named agents. The named agents were created in Phase 2, and Claude Code loads project subagents at session start, so they were first invoked in Phase 3 ([PROGRESS.md](PROGRESS.md), Timeline note and Phase 2 "Agents involved").
@@ -114,13 +114,23 @@ The owner asked for speed, so these four phases ran as one programme ([PROGRESS.
 - **Wave 3:** **Vera** gave GO, with two low items that Kai fixed: an exact-hostname guard for test SQL, and a malformed-URL crash in the local host.
 - Source: [PROGRESS.md](PROGRESS.md#phase-9--university-demonstration-materials).
 
+### Phase 10 — Operations expansion, free in-app (in progress)
+- **Scope decision (owner):** "Free in-app features" only, with no new external service, secret or paid resource ([DECISIONS.md](DECISIONS.md) ADR-017). Payments, subscriptions and channel integrations are deferred and stay **Proposed** (ADR-018).
+- **Wave 1:** Rowan (ADR-017/018, commercial research, ARCHITECTURE §10) and Ellis (the operations migration and 41 SQL checks). Rowan then reconciled ADR-017 with the migration as built ([PROGRESS.md](PROGRESS.md#phase-10--operations-expansion-free-in-app-and-commercial-deferrals), "Agents, waves and handoffs").
+- **Wave 2, two tasks in parallel:** the operations screens (`/maintenance`, `/inventory`, `/shifts`, `/reports`) and the hotel-agent operations tools with migration 42. The orchestrator's brief names Alex for both. The commit messages name no agent, so this split is not checked against the repository.
+- **Peer review:** Vera reviewed the backend and agent tools. Result: GO with conditions, with no critical, high or medium findings. Fixes for L1–L5 and I1 were in progress when this was written. L6 (guest details in free text) is a documented limitation ([PROGRESS.md](PROGRESS.md#phase-10--operations-expansion-free-in-app-and-commercial-deferrals), "Peer reviews").
+- **Still pending:** Vera's UI review, Quinn's full verification, the final commit and the owner's decision on staff names.
+- **Record so far:** eight WIP commits, `47a4d1f` to `5563b41`. Two are labelled "incomplete" (`5c558a2` and `d04fe67`). No interruption is recorded for Phase 10 in PROGRESS.md or the commit messages. The WIP commits are the only record of unfinished states.
+
+---
+
 ## 3. Review gates
 
 | Gate | Who | Scope | Evidence |
 |---|---|---|---|
-| Security | Vera | Auth, RLS, secrets, AI tools, console | Phase 3, 4–7, 8 reviews and re-reviews in [SECURITY.md](SECURITY.md) |
-| QA | Quinn | End-to-end and accessibility tests | Phase 3 wave 2 ([PROGRESS.md](PROGRESS.md) Phase 3). **No Quinn review is recorded for Phases 4–8** |
-| Documentation | Echo | Links, required files, checklist | Validators run by Kai in Phases 2–8. This Phase 9 review is the first Echo-authored one recorded |
+| Security | Vera | Auth, RLS, secrets, AI tools, console | Phase 3, 4–7, 8 reviews and re-reviews in [SECURITY.md](SECURITY.md). Phase 10 backend and tool review: GO with conditions (in [PROGRESS.md](PROGRESS.md) Phase 10); its UI review is pending and its findings are not yet in SECURITY.md |
+| QA | Quinn | End-to-end and accessibility tests | Phase 3 wave 2 ([PROGRESS.md](PROGRESS.md) Phase 3); Phase 9 demo suite. **No Quinn review is recorded for Phases 4–8**; Phase 10 verification is pending |
+| Documentation | Echo | Links, required files, checklist | Validators run by Kai in Phases 2–8. Echo's documentation reviews are recorded for Phase 9 and Phase 10 (both in progress as of this update) |
 | Owner | Project owner | Merges, spend, decisions | ADR-002, ADR-008, ADR-013, ADR-014, ADR-016 ([DECISIONS.md](DECISIONS.md)) |
 
 ---
@@ -141,3 +151,7 @@ The owner asked for speed, so these four phases ran as one programme ([PROGRESS.
 - **Phase 8 wave numbering:** the re-review is called wave 4 in the review section, but the wave table lists three waves.
 - **Hash of the commit that carries the Phase 8 report:** PROGRESS.md does not record it. The remote-tracking ref `origin/main` in this clone points at `edf44a5` (`Fix Vera F8 (C4) and complete the Phase 8 report`), which contains `b4f275e`. This was checked with `git` only, not against the GitHub API.
 - **Interview answers were written during the build** (Rowan's after Phase 3), so they describe the state at the time ([INTERVIEWS.md](INTERVIEWS.md)).
+- **Phase 10 review record:** Vera's Phase 10 findings (L1–L6 and I1) are not in the [SECURITY.md](SECURITY.md) review log (checked by Echo, 2026-12-14). The SECURITY.md item L6 is a Phase 4–7 finding with a different meaning. Phase 10 findings should be logged under a Phase 10 heading to avoid the clash.
+- **Phase 10 verification:** Vera's UI review and Quinn's full run are pending. The SQL and e2e counts in the Phase 10 report are from WIP commit messages and a Wave 2 report; they were not re-run for this summary.
+- **Phase 10 commit:** no final commit yet (WIP commits only). Its hash is **TBD (final verification)**.
+- **Staff labels:** the operations screens show a role and a short user id, because co-workers' profiles are not readable. The owner has not yet decided on a same-organization member-directory RPC.

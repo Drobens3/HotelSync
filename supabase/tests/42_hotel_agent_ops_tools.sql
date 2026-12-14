@@ -259,17 +259,18 @@ select t.ok('the approved args run as the approver and create the shift', :'shif
 select t.ok('the approver may record the result', (public.mark_hotel_proposal_result((select v::uuid from ctx where k = 'pshift'), 'executed', '{"ok":true}'))->>'status' = 'executed');
 select t.as_user(t.u(4));
 
--- housekeeping cannot take a room out of order through an agent: it may propose and approve update_room_status, but the RPC refuses
+-- housekeeping cannot take a room out of order through an agent: since migration 20261220000003 it cannot even approve that proposal
 select t.as_user(t.u(4));
 insert into ctx values ('pooo', t.prop('conv_housekeeping', 'update_room_status', jsonb_build_object('room_id', t.u(121), 'status', 'out_of_order', 'reason', 'Cracked window'))::text);
 insert into ctx values ('pooo_sha', t.sha((select v::uuid from ctx where k = 'pooo')));
-select t.ok('housekeeping can approve its own update_room_status proposal (role map)', (public.approve_hotel_proposal((select v::uuid from ctx where k = 'pooo'), (select v from ctx where k = 'pooo_sha')))->>'status' = 'approved');
-select t.throws('but the RPC, running as housekeeping, refuses out_of_order', $$select public.update_room_status(t.u(121), 'out_of_order', 'Cracked window')$$, 'insufficient privileges');
+select t.throws('housekeeping cannot approve its own out_of_order room proposal (argument-aware approvers)', $$select public.approve_hotel_proposal((select v::uuid from ctx where k = 'pooo'), (select v from ctx where k = 'pooo_sha'))$$, 'insufficient privileges');
+select t.throws('and the RPC, running as housekeeping, still refuses out_of_order', $$select public.update_room_status(t.u(121), 'out_of_order', 'Cracked window')$$, 'insufficient privileges');
 select t.throws('and out_of_service as well', $$select public.update_room_status(t.u(121), 'out_of_service', 'Cracked window')$$, 'insufficient privileges');
 select t.throws('and a work order cannot take the room out of order for housekeeping either', $$select public.create_work_order(t.u(101), t.u(121), 'Cracked window', null, 'safety', 'high', true)$$, 'insufficient privileges');
-select t.ok('the failure can be recorded on the proposal', (public.mark_hotel_proposal_result((select v::uuid from ctx where k = 'pooo'), 'failed', '{"message":"insufficient privileges"}'))->>'status' = 'failed');
+select t.as_user(t.u(5));
+select t.ok('a manager can approve it', (public.approve_hotel_proposal((select v::uuid from ctx where k = 'pooo'), (select v from ctx where k = 'pooo_sha')))->>'status' = 'approved');
 select t.as_admin();
-select t.q_eq('the room stayed available', $$select status from public.rooms where id = t.u(121)$$, 'available');
+select t.q_eq('the room stayed available until the manager runs it', $$select status from public.rooms where id = t.u(121)$$, 'available');
 select t.as_user(t.u(5));
 select t.ok('a manager can take the room out of order through an approved proposal', public.update_room_status(t.u(121), 'out_of_order', 'Cracked window') = 'out_of_order');
 
@@ -290,10 +291,15 @@ select t.as_user(t.u(5));
 select public.create_inventory_item(t.u(101), 'TWL-01', 'Bath towel', 'each', 'linen', 20, 100) as item \gset
 select public.record_inventory_movement(:'item', 50, 'receipt') as r0 \gset
 insert into ctx values ('pmv', t.prop('conv_manager', 'record_inventory_movement', jsonb_build_object('item_id', :'item', 'delta', -5, 'reason', 'usage'))::text);
+insert into ctx values ('pmv_sha', t.sha((select v::uuid from ctx where k = 'pmv')));
+select t.ok('manager approves the stock proposal', (public.approve_hotel_proposal((select v::uuid from ctx where k = 'pmv'), (select v from ctx where k = 'pmv_sha')))->>'status' = 'approved');
 select t.eq('first run with the proposal key is not a replay', (public.record_inventory_movement(:'item', -5, 'usage', null, null, 'hotel-proposal:' || (select v from ctx where k = 'pmv')))->>'replayed', 'false');
 select t.eq('a second run with the same key is a replay and moves no stock', (public.record_inventory_movement(:'item', -5, 'usage', null, null, 'hotel-proposal:' || (select v from ctx where k = 'pmv')))->>'on_hand', '45');
 select t.as_user(t.u(4));
-select t.ok('housekeeping may record usage', (public.record_inventory_movement(:'item', -2, 'usage', null, null, 'hotel-proposal:' || gen_random_uuid()::text))->>'on_hand' = '43');
+insert into ctx values ('pmv_hk', t.prop('conv_housekeeping', 'record_inventory_movement', jsonb_build_object('item_id', :'item', 'delta', -2, 'reason', 'usage'))::text);
+insert into ctx values ('pmv_hk_sha', t.sha((select v::uuid from ctx where k = 'pmv_hk')));
+select t.ok('housekeeping approves its own usage proposal', (public.approve_hotel_proposal((select v::uuid from ctx where k = 'pmv_hk'), (select v from ctx where k = 'pmv_hk_sha')))->>'status' = 'approved');
+select t.ok('housekeeping may record usage', (public.record_inventory_movement(:'item', -2, 'usage', null, null, 'hotel-proposal:' || (select v from ctx where k = 'pmv_hk')))->>'on_hand' = '43');
 select t.throws('housekeeping cannot record a receipt through an approved proposal', format($$select public.record_inventory_movement(%L, 5, 'receipt')$$, :'item'), 'insufficient privileges');
 select t.throws('housekeeping cannot record a count correction', format($$select public.record_inventory_movement(%L, -3, 'count')$$, :'item'), 'insufficient privileges');
 select t.as_user(t.u(2));
