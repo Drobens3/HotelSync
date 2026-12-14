@@ -1,0 +1,4 @@
+-- Local-only seed for `supabase db reset`.
+-- Intentionally empty of data: no auth users and no hotel rows are created here.
+-- Demo data is created per tenant, on request, by public.create_organization(..., p_with_demo_data => true)
+-- (ADR-012). Sign up through the app (local Mailpit receives the confirmation email) and use that RPC.
