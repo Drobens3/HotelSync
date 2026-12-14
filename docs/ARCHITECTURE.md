@@ -196,18 +196,18 @@ Owner: Pip (pwa-mobile-engineer). Files: `public/manifest.webmanifest`, `public/
 
 ## 10. Phase 10 — free in-app operations expansion (ADR-017)
 
-Status: design accepted 2026-12-14; implementation in progress (Ellis's migration was being written in parallel; exact table and RPC names follow that migration). Payments, subscriptions and channel integrations are **not** part of this phase (ADR-018, Proposed).
+Status: design accepted 2026-12-14. The data layer is built in `supabase/migrations/20261220000001_operations_expansion.sql` (API contract: [DATABASE.md](DATABASE.md), "Operations expansion"), and ADR-017 was amended to match it. The agent tools are still being implemented. Payments, subscriptions and channel integrations are **not** part of this phase (ADR-018, Proposed).
 
 **New data areas and where they live.** All new data lives in Supabase Postgres. No new external service, secret or Netlify environment variable is added.
 
 | Area | Lives in | Writes | Reads |
 |---|---|---|---|
 | Maintenance work orders | `public` tenant table (`organization_id`, `property_id`, optional `room_id`) | `public` invoker RPC → `private` definer impl + `audit_logs` | RLS, members of the organization |
-| Inventory items | `public` tenant table | RPC (`owner`/`manager`) | RLS; unit cost limited to `owner`/`manager`/`accountant` (proposal) |
-| Inventory stock ledger | `public` **append-only** table (shared append-only trigger, like `folio_entries`) | movement RPC only; corrections are compensating rows | RLS; on-hand = `sum(quantity)` |
-| Staff shifts | `public` tenant table (member `user_id`, UTC `timestamptz`) | RPC (`owner`/`manager`) | RLS |
-| Forecast | nothing stored; `security invoker` RPC computes it on request with the ADR-017 formula | — | RLS applies to the underlying reservations and rooms |
-| Analytics reports | nothing stored; fixed `security invoker` report RPCs | — | RLS |
+| Inventory items | `public` tenant table | RPC (`owner`/`manager`) | RLS, every member; `list_inventory` gives stock without costs |
+| Inventory stock ledger | `public` **append-only** table (deny-modification trigger, like `folio_entries`) | movement RPC only (housekeeping: `usage` only); corrections are compensating rows | RLS without housekeeping (rows carry unit costs); on-hand = `sum(delta)` |
+| Staff shifts | `public` tenant table (member `user_id`, `shift_date` + local wall-clock `time`s; overlap excluded on a local `tsrange`, DST ignored; soft cancel) | RPC (`owner`/`manager`) | RLS: owner/manager see all, others their own; staffing summary (aggregates) for every member |
+| Forecast | nothing stored; invoker wrapper → definer impl with role check computes the ADR-017 pickup-average formula on request | — | `owner`, `manager`, `front_desk`, `accountant`, `viewer` |
+| Analytics reports | nothing stored; one fixed report RPC (invoker wrapper → definer impl with role check) | — | `owner`, `manager`, `accountant`, `viewer` |
 
 Rules that carry over unchanged:
 - Composite foreign keys to `properties(id, organization_id)`.
@@ -232,7 +232,8 @@ flowchart LR
   HA -->|"read tools: user JWT"| RPC
   HA -->|"write tools: proposal only;<br/>runs after hash-bound human approval, as approver"| RPC
   RPC --> PRIV --> T
-  RPC -->|"forecast / reports (security invoker, read-only)"| T
+  PRIV -->|"forecast / reports / summaries (read-only, role-checked)"| T
+  RPC -->|"list_shifts (security invoker, RLS)"| T
 ```
 
 **Agent tool flow: unchanged.** The upgraded agents (maintenance, inventory, staff-management, revenue, analytics) use the same runtime as the other hotel agents ([AI_AGENTS.md](AI_AGENTS.md), "Runtime design"):
@@ -249,7 +250,7 @@ Rhea's forecast tool is read-only; Rhea still cannot change rates. Ada has only 
 | Risk | Mitigation |
 |---|---|
 | Stock rewritten to hide losses | Append-only ledger + trigger; compensating entries only; audit log |
-| Negative or double-counted stock under concurrent movements | Row lock on the item in the movement RPC; unique idempotency key (the proposal id for agent writes) |
+| Negative or double-counted stock under concurrent movements | Row lock on the item in the movement RPC; `insufficient stock` unless an owner/manager `count`/`adjustment`; optional idempotency key, unique per organization (derived from the proposal for agent writes) |
 | Guest PII leaking into free-text fields | Length caps, UI guidance, no guest foreign key; Vera reviews (cannot be fully enforced in the database) |
 | Forecast mistaken for a guarantee | Inputs returned with every value; UI labels it an estimate; formula pinned by tests |
 | Agent writes without consent (prompt injection) | Existing proposal → hash-bound approval flow; validator checks that every new write tool has `approver_roles` |

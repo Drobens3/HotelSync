@@ -188,7 +188,8 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
 
 ## ADR-017 — Phase 10 scope: free in-app operations expansion
 
-- **Status:** Accepted (owner decision, 2026-12-14). Proposed by Rowan; data-layer details follow Ellis's Phase 10 migration, which was being written in parallel when this ADR was drafted. Vera reviews the roles, RLS and agent tool grants; Quinn reviews the tests.
+- **Status:** Accepted (owner decision, 2026-12-14). Proposed by Rowan. Vera reviews the roles, RLS and agent tool grants; Quinn reviews the tests.
+- **Amended after implementation (2026-12-14, Rowan):** this ADR was drafted while Ellis was still writing the Phase 10 migration. Points 1, 3, 4 and 6 now describe what was built in `supabase/migrations/20261220000001_operations_expansion.sql` and documented in [DATABASE.md](DATABASE.md), "Operations expansion". Where the draft and the migration differed, the migration wins. The main changes were: work-order statuses; movement reasons and the negative-stock rule; the forecast formula (a pickup-average model replaced the draft's weighted history blend); the role matrix; shifts stored as local wall-clock times with soft cancel; and the definer-backed read RPCs. The full API contract is in DATABASE.md, which takes precedence for details.
 - **Context:**
   - The roadmap scopes Phase 10 as "payments, forecasting, inventory, maintenance, staff, analytics, subscriptions, channel integrations" ([ROADMAP.md](ROADMAP.md)).
   - Payments, subscriptions and channel integrations need external, mostly paid or partner-gated, accounts and new secrets (see ADR-018). ADR-013 forbids paid resources without the owner's approval.
@@ -201,56 +202,72 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
 - **Decision:** Phase 10 builds **only** features that run inside the existing Netlify + Supabase free-tier stack, with no new external service, no new secret and no paid resource.
   1. **The five areas:**
 
-     | Area | Data (names follow Ellis's migration) | Purpose |
+     | Area | Data (as built) | Purpose |
      |---|---|---|
-     | Maintenance work orders | work-order table: room or area, category, priority, status (`open` → `in_progress` → `on_hold` → `completed` / `cancelled`), assignee (a member's `user_id`), due date, timestamps | Track repairs. An `out_of_order` room can link to its work order |
-     | Inventory | item catalogue (SKU, name, unit, par level, reorder point) + **append-only stock ledger** | Stock on hand, low-stock list, consumption history |
-     | Staff shifts | shifts: member `user_id`, department, `starts_at`/`ends_at` (UTC `timestamptz`), status | Rosters and workload; no HR records |
-     | Forecasting | no stored model; computed on read by a `security invoker` RPC | Occupancy and room revenue for the next days (formula below) |
-     | Analytics reports | no new tables; fixed, parameterised, `security invoker` report RPCs | Occupancy, ADR, RevPAR, room revenue, housekeeping and maintenance throughput, inventory consumption by period |
+     | Maintenance work orders | `maintenance_work_orders`: optional `room_id` (same property), title, description, category, priority, status (`open` → `in_progress` / `on_hold` → `resolved`, or `cancelled`; `resolved` and `cancelled` are terminal; transitions enforced by RPC and trigger), `reported_by`, `assigned_to` (an organization member), `resolution_note`, timestamps. No due date | Track repairs. `create_work_order` can take a room `out_of_order` in the same transaction (refused for occupied rooms). Resolving or cancelling **never** returns the room to service automatically; the RPC returns a hint instead and a person uses `update_room_status` |
+     | Inventory | `inventory_items` (SKU, name, unit, category, `reorder_level`, `par_level`, `active`) + `inventory_movements`, an **append-only stock ledger** | Stock on hand, below-reorder flag, quantity to par, movement history |
+     | Staff shifts | `staff_shifts`: member `user_id`, department, `shift_date` + `starts_at`/`ends_at` as **local wall-clock `time`** in the property timezone (an end at or before the start means the shift ends the next day; at most 16 h), status `scheduled` / `cancelled` | Rosters and a staffing summary; no HR records |
+     | Forecasting | no stored model; `get_occupancy_forecast` computes it on request | Occupancy and room revenue for up to 90 days (formula below) |
+     | Analytics reports | no new tables; one fixed, parameterised `get_analytics_report` RPC | Occupancy, ADR, RevPAR and room revenue in total, by day, by room type and by booking source, plus bookings, cancellations, no-shows and average length of stay by arrival date |
 
-  2. **Writes go through RPCs only.** Clients and agents have `SELECT` (RLS-scoped) on the new tables and **no** direct `INSERT`/`UPDATE`/`DELETE`. Every write is a `public` `security invoker` wrapper around a `private` `security definer` implementation that re-checks `auth.uid()` and the membership role, validates every argument (enums, lengths, ranges, tenant match of every referenced id) and writes an `audit_logs` row (ADR-011 pattern). Every tenant row carries `organization_id` and `property_id` with the composite foreign key to `properties(id, organization_id)`.
+  2. **Writes go through RPCs only.** Clients and agents have `SELECT` (RLS-scoped) on the new tables and **no** direct `INSERT`/`UPDATE`/`DELETE`. Every write is a `public` `security invoker` wrapper around a `private` `security definer` implementation (`search_path = ''`). The implementation re-checks `auth.uid()` and the membership role, validates every argument (enums, lengths, ranges, tenant match of every referenced id, and no card-number-like digit runs in free text) and writes an `audit_logs` row (ADR-011 pattern). The aggregate reads `list_inventory`, `get_staffing_summary`, `get_occupancy_forecast` and `get_analytics_report` use the same wrapper → definer pattern with an explicit role check, so callers do not need `SELECT` on every underlying table. `list_shifts` is the exception: it is plain `security invoker`, so RLS decides which shifts are returned. Every tenant row carries `organization_id` and `property_id` with the composite foreign key to `properties(id, organization_id)`.
   3. **The inventory ledger is append-only**, like `folio_entries` and `audit_logs`:
-     - One row per movement: signed integer quantity in the item's base unit (pieces, ml, g; never floats), reason (`receipt`, `issue`, `adjustment`, `waste`, `count_correction`), optional unit cost in integer minor units + currency, actor, `created_at`, and a unique idempotency key.
-     - `UPDATE` and `DELETE` are blocked by the shared append-only trigger. A mistake is fixed with a compensating movement, never by editing a row.
-     - Stock on hand = `sum(quantity)` per item. If a cached balance is kept, only the movement RPC changes it, in the same transaction, under a row lock on the item. A movement that would make stock negative is rejected unless it is an explicit `count_correction` by `owner`/`manager`.
-  4. **Forecasting is deterministic (no ML, no AI).** For property *p* and each stay date *d* in a horizon of at most 90 days from the property's business date *t* (stay dates are dates in the property's timezone), with lead time `L = d − t`:
-     - `sellable(d)` = total rooms − rooms currently `out_of_order` or `out_of_service`. *(Assumption: today's room status is used for every future date, because there is no dated out-of-order calendar yet.)*
-     - `on_books(d)` = number of reservations with status `confirmed` or `checked_in` and `check_in ≤ d < check_out`.
-     - `hist(d)` = the integer average (rounded half up) of the occupied rooms on the 4 previous same-weekday dates `d − 7k` that are before *t*, for k = 1…4. A night counts as occupied when a reservation with status `checked_in` or `checked_out` covers it. If none of those dates are before *t*, use the 4 most recent same-weekday dates before *t*. If there is no history, `hist(d) = on_books(d)`.
-     - `w = clamp((28 − L) / 28, 0, 1)`: near dates trust the reservations on the books, far dates lean on history.
-     - **`forecast_rooms(d) = clamp(max(on_books(d), round_half_up(w·on_books(d) + (1 − w)·hist(d))), 0, sellable(d))`**. The forecast never falls below rooms already sold.
-     - `occupancy_pct(d) = forecast_rooms(d) / sellable(d)` (0 when `sellable = 0`).
-     - `on_books_revenue_minor(d)` = sum over on-books reservations of `total_minor / nights` (integer division, the same rule as `get_dashboard`).
-     - `ref_adr_minor(d)` = `on_books_revenue_minor(d) / on_books(d)` if `on_books(d) > 0`, otherwise the trailing 28-day actual ADR before *t*, otherwise the property's average room-type `base_rate_minor`.
-     - **`forecast_revenue_minor(d) = on_books_revenue_minor(d) + (forecast_rooms(d) − on_books(d)) · ref_adr_minor(d)`**, all integer minor units in the property currency.
-     - The RPC returns the inputs (`on_books`, `hist`, `w`, `ref_adr_minor`) with each result, so every number can be explained, and the tests pin the formula with fixed data.
-  5. **No PII in the new tables.** They hold no guest name, email, phone, address, document or payment data, and no link to `guests`. Staff appear only as `auth.users` ids of organization members; display names come from `profiles`. Free-text fields (work-order description, shift note, movement note) are length-capped, and the UI tells staff not to enter guest details. *(Limitation: the database cannot prove that free text is PII-free; this rule is enforced by UI guidance and review.)* Because the new tables carry no guest identity, the ADR-014 restriction does not need to grow, and the upgraded agents stay usable by non-PII roles.
+     - One row per movement: signed integer `delta` in the item's unit (non-zero, at most 1,000,000 in absolute value, never floats), reason, optional note, optional `unit_cost_minor` + the property currency, `created_by`, `created_at`, and an optional idempotency key that is unique per organization.
+     - **Reasons and sign rules** (CHECK constraint and RPC): `receipt` > 0; `usage` < 0; `waste` < 0; `adjustment` and `count` are signed (`count` is the correction to a counted quantity).
+     - `UPDATE`, `DELETE` and `TRUNCATE` are blocked by the shared deny-modification trigger. A mistake is fixed with a compensating movement, never by editing a row.
+     - Stock on hand = `sum(delta)` per item. No cached balance is stored. The movement RPC locks the item row, so concurrent movements on one item are serialised.
+     - **Negative stock:** a movement that would take stock below zero is rejected (`insufficient stock`), **except** `count` and `adjustment` entries by `owner`/`manager`. After one of those, on-hand can be negative until it is corrected.
+     - A repeated idempotency key with the same item, delta and reason returns the original movement (`replayed = true`) and posts nothing. A repeated key with any other values is an error. Inactive items accept no new movements.
+  4. **Forecasting is deterministic (no ML, no AI): a pickup-average model.** `get_occupancy_forecast(p_property_id, p_from, p_days)` returns one row per stay date D for 1–90 days. A night D means `check_in ≤ D < check_out`. T is today in the property's timezone, and L = D − T days.
+     - `sellable_rooms` = rooms that are not `out_of_order` / `out_of_service` **right now**. The same value is used for every date, because there is no dated out-of-order calendar yet.
+     - `otb_room_nights(D)` (on the books) = reservations with status `pending`, `confirmed`, `checked_in` or `checked_out` that cover night D. `otb_occupancy_pct = round(otb × 100 / sellable, 1)`, or 0.0 when nothing is sellable. `arrivals` / `departures` = those reservations with `check_in = D` / `check_out = D`.
+     - `otb_revenue_minor(D)` = sum over those reservations of `total_minor / (check_out − check_in)`, integer division (the same per-night rule as `get_dashboard`).
+     - **Pickup history** (stay dates D ≥ T only):
+       - The comparison dates are D(k) = D − 7k for k = 1…8. A comparison date is used only if it is already past (D(k) < T) and not before the property's first booking date (the earliest `created_at` in the property timezone).
+       - N(k) = the OTB-status reservations that cover night D(k) and were booked in the L days before it, meaning their booking date (`created_at` in the property timezone) is in (D(k) − L, D(k)].
+       - `pickup_avg_additional` = mean of N(k), and `history_samples` = the number of comparison dates used.
+     - **`pickup_estimate_room_nights(D) = min(max(sellable, otb), otb + round(pickup_avg_additional))`**. The estimate never falls below rooms already on the books, and it never exceeds the sellable rooms unless OTB already does. `pickup_estimate_occupancy_pct` is computed the same way as the OTB percentage.
+     - **No history:** when no comparison date qualifies, estimate = OTB and `no_history = true`. Past stay dates (D < T) are actuals: estimate = OTB, `history_samples = 0`, `no_history = false`. For L = 0 the booking window is empty, so today's estimate equals OTB.
+     - **`projected_revenue_minor(D) = otb_revenue_minor(D) + (estimate − otb) × ADR`**, all in integer minor units of the property currency. ADR = `otb_revenue_minor / otb_room_nights` (integer division) when OTB > 0. Otherwise ADR is the mean `base_rate_minor` of the property's room types, rounded.
+     - The RPC returns every input (`otb_room_nights`, `pickup_avg_additional`, `history_samples`, `no_history`) next to each result, so every number can be explained. `supabase/tests/41_operations_expansion.sql` pins the formula with fixed data.
+     - Limitations: cancellations have no timestamp, so N(k) counts only bookings that were not cancelled later (net pickup). The seeded demo reservations share one `created_at`, so the demo property reports `no_history = true`.
+  5. **No PII in the new tables.** They hold no guest name, email, phone, address, document or payment data, and no link to `guests`. Staff appear only as `auth.users` ids of organization members. `profiles` are not readable by co-workers yet, so UIs show bare user ids for assignees and shift members ([DATABASE.md](DATABASE.md), "Limitations"). Free-text fields (work-order title, description and resolution note; shift note; movement note) are length-capped and reject runs of 13 or more digits (a card-number guard). The UI tells staff not to enter guest details. *(Limitation: the database cannot prove that free text is PII-free; this rule is enforced by UI guidance and review.)* Because the new tables carry no guest identity, the ADR-014 restriction does not need to grow, and the upgraded agents stay usable by non-PII roles.
   6. **Roles (existing membership roles only; no new role, no change to `organization_members`):**
 
-     | Action | Roles |
+     | Action | Roles (as built) |
      |---|---|
-     | Read work orders, items, stock, shifts, forecasts, reports | every member of the organization (`viewer` included) |
-     | Create a work order | `owner`, `manager`, `front_desk`, `housekeeping` |
-     | Assign, update or complete a work order | `owner`, `manager`, `housekeeping` (an assignee may move their own work order forward) |
-     | Manage the item catalogue (create, par level, reorder point) | `owner`, `manager` |
-     | Record a stock movement (`receipt`, `issue`, `waste`) | `owner`, `manager`, `housekeeping`, `accountant` |
-     | `adjustment` / `count_correction` | `owner`, `manager` |
-     | Create, change or cancel shifts | `owner`, `manager` |
-     | Read unit costs and inventory value | `owner`, `manager`, `accountant` *(proposal for Vera; may be a column privilege or a view)* |
+     | Read work orders (RLS) and inventory items (RLS); `list_inventory` (stock without costs); `get_staffing_summary` (aggregates only) | every member (`owner`, `manager`, `front_desk`, `housekeeping`, `accountant`, `viewer`) |
+     | Create a work order | `owner`, `manager`, `front_desk`, `housekeeping`. Housekeeping **cannot** take a room out of order with it (same rule as `update_room_status`) |
+     | Assign a work order | `owner`, `manager`. Eligible assignees are members with role `owner`, `manager`, `front_desk` or `housekeeping` |
+     | Change a work order's status | `owner`, `manager`: any order. `front_desk`, `housekeeping`: only orders they reported or are assigned to |
+     | Create or update inventory items | `owner`, `manager` |
+     | Record a stock movement | `owner`, `manager`: any reason. `housekeeping`: `usage` only, without a unit cost. Everyone else: no |
+     | Read the movement ledger (it carries unit costs) | `owner`, `manager`, `front_desk`, `accountant`, `viewer` (RLS). Housekeeping is excluded and reads stock through `list_inventory` |
+     | Create or cancel shifts | `owner`, `manager` |
+     | Read shifts (`staff_shifts` RLS / `list_shifts`) | `owner`, `manager`: all shifts of the organization. Everyone else: only their own |
+     | `get_occupancy_forecast` | `owner`, `manager`, `front_desk`, `accountant`, `viewer` |
+     | `get_analytics_report` | `owner`, `manager`, `accountant`, `viewer` |
+
+     **Shifts are soft-cancelled.** `cancel_shift` sets `status = 'cancelled'` with `cancelled_at` / `cancelled_by` and keeps the row. The time slot is freed, because the overlap rule applies only to `scheduled` shifts. There is no update RPC: to change a shift, cancel it and create a new one.
+
+     **Shift overlap** is a GiST exclusion constraint on `(property_id, user_id, tsrange(starts_local, ends_local, '[)'))` for scheduled shifts. `starts_local` / `ends_local` are generated **local wall-clock** timestamps (`shift_date + starts_at`, plus one day for overnight shifts). A `tstzrange` would need a timezone lookup, which is not immutable and so cannot be indexed. Consequences:
+     - daylight-saving changeovers are ignored (a 23 h or 25 h day is treated as 24 h);
+     - back-to-back shifts are allowed;
+     - one member can be scheduled at the same time on two different properties.
 
   7. **Agent upgrades.** Max, Ivo, Sam, Rhea and Ada get tools for their area. The runtime flow does not change ([AI_AGENTS.md](AI_AGENTS.md), "Runtime design"):
-     - Read tools call the RLS-scoped read RPCs as the user.
+     - Read tools call the read RPCs or RLS-scoped selects as the user, so the role matrix in point 6 applies to agents exactly as it applies to the UI.
      - Write tools (for example create or update a work order, record a stock movement, create a shift) **only create a proposal**. A human whose role is in the tool's `approver_roles` approves it through the approve endpoint (hash-bound, single-use, expiring), and only then does the RPC run, as the approver.
-     - `organization_id` and `property_id` are injected by the server and never come from model output; stock-movement idempotency keys are the proposal id.
+     - `organization_id` and `property_id` are injected by the server and never come from model output. Stock-movement writes should pass a key derived from the proposal as `p_idempotency_key`, so a retried approval cannot post twice *(design intent; the tool implementation is not verified here)*.
      - Rhea gets the forecast as a **read** tool and still cannot change rates. Ada gets the fixed report RPCs; there is no free-form query or SQL tool.
      - The tool catalogue validator (`scripts/validate_hotel_agents.py`) is extended so that no new tool returns guest PII and every new write tool has `approver_roles`. Exact tool names are owned by the hotel-agents implementation and reviewed by Vera.
   8. **No new background work.** Forecasts and reports are computed on request. No scheduled function and no automatic AI call is added (ADR-013).
 - **Consequences:**
   - No new secret, environment variable, external host or cost. The Netlify and Supabase free-plan limits still apply (`docs/research/netlify.md`, `docs/research/supabase.md`). Ledger and shift rows are small; growth against the 500 MB database limit should be checked in Phase 8 monitoring. *(Assumption: not measured.)*
-  - Most reads and writes go browser → PostgREST RPC under RLS, without new Netlify Functions; the agent tools reuse the existing hotel-agent Functions.
+  - Most reads and writes go browser → PostgREST, under RLS or the RPC's own role check, without new Netlify Functions. The agent tools reuse the existing hotel-agent Functions.
   - More tools mean larger tool definitions and more input tokens per agent message. The ADR-013/016 caps still apply unchanged.
-  - The forecast is simple and explainable but cannot model events, seasonality beyond weekday, or pricing effects. Its accuracy is not validated, and the UI must label it as an estimate.
+  - The forecast is simple and explainable. It looks only at same-weekday pickup over the last 8 weeks, so it cannot model events, longer-term seasonality or pricing effects. With little booking history it falls back to OTB (`no_history`). Its accuracy has not been validated, and the UI must label it as an estimate.
+  - Shift overlap ignores daylight-saving changeovers and is not checked across properties (point 6).
   - Each upgraded agent's status changes from "limited" only after Vera's tool-grant review and Quinn's tests pass.
 - **Explicitly deferred (not built in Phase 10):**
   - payments, card capture, refunds through a payment provider;
