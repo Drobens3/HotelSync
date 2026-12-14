@@ -51,31 +51,70 @@ export function apiBaseUrl(overrideVar: string, productionDefault: string): stri
   return productionDefault;
 }
 
-export interface UsageRecord {
+/** Signed BEFORE a Claude call: the database checks the caps and the rate limit and reserves the worst case. */
+export interface UsageReservation {
   kind: "hotel" | "dev";
   organization_id: string | null;
   user_id: string;
   agent_id: string;
   model: string;
+  max_cost_usd_micros: number;
+  /** hotel: this organization's daily cap; dev: the platform dev cap. */
+  cap_usd_micros: number;
+  /** hotel only: the daily cap across all organizations. */
+  platform_cap_usd_micros: number | null;
+}
+
+/** Signed AFTER the call: the real usage for one open reservation. */
+export interface UsageSettlement {
+  reservation_id: string;
+  user_id: string;
   input_tokens: number;
   output_tokens: number;
   cost_usd_micros: number;
 }
 
-/** Builds the exact payload text the database verifies, and its HMAC-SHA256 hex signature. */
-export function signUsage(rec: UsageRecord, secret: string, now = Date.now()): { p_payload: string; p_signature: string } {
-  const payload = JSON.stringify({
-    v: 1,
-    kind: rec.kind,
-    organization_id: rec.organization_id,
-    user_id: rec.user_id,
-    agent_id: rec.agent_id,
-    model: rec.model,
-    input_tokens: rec.input_tokens,
-    output_tokens: rec.output_tokens,
-    cost_usd_micros: rec.cost_usd_micros,
-    nonce: randomUUID(),
-    issued_at_ms: now,
-  });
+function signed(body: Record<string, unknown>, secret: string, now: number): { p_payload: string; p_signature: string } {
+  const payload = JSON.stringify({ v: 1, ...body, nonce: randomUUID(), issued_at_ms: now });
   return { p_payload: payload, p_signature: createHmac("sha256", secret).update(payload, "utf8").digest("hex") };
+}
+
+/** Builds the exact payload text the database verifies (migration 20261219000001), and its HMAC-SHA256 hex signature. */
+export function signReservation(r: UsageReservation, secret: string, now = Date.now()) {
+  if (r.kind === "dev" && (r.organization_id !== null || r.platform_cap_usd_micros !== null)) throw new Error("dev reservations carry no organization or platform cap");
+  return signed({
+    op: "reserve", kind: r.kind, organization_id: r.organization_id, user_id: r.user_id, agent_id: r.agent_id, model: r.model,
+    max_cost_usd_micros: Math.ceil(r.max_cost_usd_micros), cap_usd_micros: Math.floor(r.cap_usd_micros),
+    platform_cap_usd_micros: r.platform_cap_usd_micros === null ? null : Math.floor(r.platform_cap_usd_micros),
+  }, secret, now);
+}
+
+export function signSettlement(s: UsageSettlement, secret: string, now = Date.now()) {
+  return signed({
+    op: "settle", reservation_id: s.reservation_id, user_id: s.user_id,
+    input_tokens: s.input_tokens, output_tokens: s.output_tokens, cost_usd_micros: Math.ceil(s.cost_usd_micros),
+  }, secret, now);
+}
+
+interface RpcClient {
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
+}
+
+export type ReserveResult = { ok: true; id: string } | { ok: false; reason: "budget" | "rate_limit" | "unavailable" };
+
+/** Reserves the worst case before a Claude call. Anything but a reservation id means: do not call Claude. */
+export async function reserveUsage(db: RpcClient, r: UsageReservation, secret: string): Promise<ReserveResult> {
+  const { data, error } = await db.rpc("reserve_ai_usage", signReservation(r, secret));
+  if (!error && typeof data === "string") return { ok: true, id: data };
+  if (error?.code === "53400") return { ok: false, reason: "budget" };
+  if (error?.code === "P0001") return { ok: false, reason: "rate_limit" };
+  console.error(`reserve_ai_usage failed: ${error?.code ?? "no id"}`);
+  return { ok: false, reason: "unavailable" };
+}
+
+/** Settles a reservation with the real usage. On failure the reservation keeps its worst case (over-counts). */
+export async function settleUsage(db: RpcClient, s: UsageSettlement, secret: string): Promise<boolean> {
+  const { error } = await db.rpc("settle_ai_usage", signSettlement(s, secret));
+  if (error) console.error(`settle_ai_usage failed: ${error.code ?? ""}`);
+  return !error;
 }

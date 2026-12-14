@@ -30,9 +30,23 @@ class MemoryStore implements DevStore {
   async spentTodayMicroUsd() {
     return this.spent;
   }
-  async recordUsage(u: { cost_micro_usd: number }) {
+  reservations = new Map<string, { max: number; cap: number; settled: boolean }>();
+  reserveRefusal: "budget" | "rate_limit" | "unavailable" | null = null;
+  async reserveUsage(r: { max_cost_micro_usd: number; cap_micro_usd: number }) {
+    if (this.reserveRefusal) return { ok: false as const, reason: this.reserveRefusal };
+    if (this.spent + r.max_cost_micro_usd > r.cap_micro_usd) return { ok: false as const, reason: "budget" as const };
+    const id = randomUUID();
+    this.reservations.set(id, { max: r.max_cost_micro_usd, cap: r.cap_micro_usd, settled: false });
+    this.spent += r.max_cost_micro_usd;
+    return { ok: true as const, id };
+  }
+  async settleUsage(id: string, u: { cost_micro_usd: number }) {
+    const r = this.reservations.get(id);
+    if (!r || r.settled) return false;
+    r.settled = true;
+    this.spent += u.cost_micro_usd - r.max;
     this.usage.push(u);
-    this.spent += u.cost_micro_usd;
+    return true;
   }
   async createConversation(agentId: string) {
     const id = randomUUID();
@@ -236,6 +250,17 @@ describe("POST /api/dev-agents/chat", () => {
     expect(store.messages).toHaveLength(0);
   });
 
+  for (const [reason, status, code] of [["budget", 429, "budget_exceeded"], ["rate_limit", 429, "rate_limited"], ["unavailable", 503, "ai_not_configured"]] as const) {
+    it(`database refuses the reservation (${reason}) → ${status} ${code}, and Claude is never called (Vera F2)`, async () => {
+      store.reserveRefusal = reason;
+      const res = await post(chat, "/api/dev-agents/chat", { agent_id: "qa-engineer", message: "Hi" });
+      expect(res.status).toBe(status);
+      expect(((await res.json()) as any).error.code).toBe(code);
+      expect(claude.state.calls).toHaveLength(0);
+      expect(store.usage).toHaveLength(0);
+    });
+  }
+
   it("sends a correct Messages API request and records usage", async () => {
     claude.state.next.push(claudeText("Hello from the mock."));
     const res = await post(chat, "/api/dev-agents/chat", { agent_id: "qa-engineer", message: "What do you test?" });
@@ -256,6 +281,10 @@ describe("POST /api/dev-agents/chat", () => {
     expect(system).toContain("Never claim that you committed");
     expect(store.usage).toHaveLength(1);
     expect(body.usage.cost_micro_usd).toBe(800 * 2 + 50 * 10); // sonnet $2/$10 per MTok
+    const [r] = [...store.reservations.values()];
+    expect(r).toMatchObject({ settled: true, cap: 500_000 }); // US$0.50 dev cap, reserved before the call
+    expect(r.max).toBeGreaterThan(800 * 2 + 50 * 10);
+    expect(store.spent).toBe(800 * 2 + 50 * 10); // settled to the real cost
     expect(store.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
   });
 

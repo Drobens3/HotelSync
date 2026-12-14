@@ -215,9 +215,467 @@ function checkImports(path: string, text: string, out: string[]) {
   }
 }
 
+// ------------------------------------------------------------------ code tokenizer (Vera bypass PoCs 2026-12-14)
+//
+// A conservative, fail-closed tokenizer for TS/TSX. It produces a "code view" of the file with the same length
+// (so line numbers stay correct) in which comments, string literal contents, template literal text, regular
+// expression bodies and JSX text are replaced by spaces. Template `${...}` expressions, JSX `{...}` expressions
+// and JSX attribute names stay visible. Rules that would hit ordinary UI copy ("Prime location", "top floor")
+// run on this view; rules about names hidden inside strings run on the raw text or on the collected literals.
+// Anything the tokenizer does not understand (unterminated strings/comments/templates/regex, unbalanced braces,
+// malformed JSX, `<T,>` generic arrows) refuses the file instead of guessing.
+
+/** Words after which an expression starts (so `/` begins a regex and `<` begins JSX). */
+const EXPR_KEYWORDS = new Set([
+  "return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "yield", "await",
+  "instanceof", "export", "default", "extends", "const", "let", "var", "as", "satisfies", "keyof", "readonly", "is",
+  "import", "from", "type", "interface",
+]);
+const MAX_JSX_DEPTH = 100;
+
+interface CodeScan {
+  /** Same length as the input; comments, string/template text, regex bodies and JSX text blanked. */
+  code: string;
+  /** String literal, JSX attribute string, regex and template text contents (template parts joined). */
+  literals: { index: number; text: string }[];
+  /** Problems detected while tokenising (template literal tricks). */
+  issues: { index: number; reason: string }[];
+  /** Set when the file could not be tokenised; the file is then refused. */
+  error: { index: number; reason: string } | null;
+}
+
+class ScanError extends Error {
+  constructor(
+    readonly index: number,
+    readonly reason: string,
+  ) {
+    super(reason);
+  }
+}
+
+class Tokenizer {
+  i = 0;
+  prev = "";
+  readonly out: string[];
+  readonly literals: CodeScan["literals"] = [];
+  readonly issues: CodeScan["issues"] = [];
+  private static readonly NAME = /[A-Za-z_$][\w$.:-]*/y;
+  private static readonly ATTR = /[A-Za-z_$][\w$:-]*/y;
+
+  constructor(private readonly s: string) {
+    this.out = s.split("");
+  }
+
+  private fail(index: number, reason: string): never {
+    throw new ScanError(index, reason);
+  }
+
+  private blank(from: number, to: number) {
+    for (let k = from; k < to; k++) if (this.out[k] !== "\n") this.out[k] = " ";
+  }
+
+  private exprAllowed(): boolean {
+    const p = this.prev;
+    return p === "" || /^[(,=:[!&|?{};+\-*%<>~^]$/.test(p) || EXPR_KEYWORDS.has(p);
+  }
+
+  private skipWs() {
+    while (this.i < this.s.length && /\s/.test(this.s[this.i])) this.i++;
+  }
+
+  /** JavaScript/TypeScript code until EOF, or until the unmatched `}` when `untilBrace` (left at that `}`). */
+  js(untilBrace: boolean) {
+    const s = this.s;
+    let depth = 0;
+    while (this.i < s.length) {
+      const c = s[this.i];
+      if (/\s/.test(c)) {
+        this.i++;
+        continue;
+      }
+      if (c === "/" && s[this.i + 1] === "/") {
+        const nl = s.indexOf("\n", this.i);
+        const end = nl < 0 ? s.length : nl;
+        this.blank(this.i, end);
+        this.i = end;
+        continue;
+      }
+      if (c === "/" && s[this.i + 1] === "*") {
+        const end = s.indexOf("*/", this.i + 2);
+        if (end < 0) this.fail(this.i, "unterminated block comment");
+        this.blank(this.i, end + 2);
+        this.i = end + 2;
+        continue;
+      }
+      if (c === '"' || c === "'") {
+        this.string(c);
+        this.prev = '"';
+        continue;
+      }
+      if (c === "`") {
+        if (/^[\w$)\].]+$/.test(this.prev) && !EXPR_KEYWORDS.has(this.prev)) {
+          this.issues.push({ index: this.i, reason: "tagged template literals (for example String.raw`...`) are not allowed" });
+        }
+        this.template();
+        this.prev = '"';
+        continue;
+      }
+      if (c === "/" && this.exprAllowed()) {
+        this.regex();
+        this.prev = '"';
+        continue;
+      }
+      if (c === "<" && this.exprAllowed() && /[A-Za-z>]/.test(s[this.i + 1] ?? "")) {
+        this.jsxElement(0);
+        this.prev = ")";
+        continue;
+      }
+      if (c === "{") {
+        depth++;
+        this.prev = "{";
+        this.i++;
+        continue;
+      }
+      if (c === "}") {
+        if (depth === 0) {
+          if (untilBrace) return;
+          this.fail(this.i, "unbalanced `}`");
+        }
+        depth--;
+        this.prev = "}";
+        this.i++;
+        continue;
+      }
+      if (/[\w$]/.test(c)) {
+        let j = this.i;
+        while (j < s.length && /[\w$]/.test(s[j])) j++;
+        this.prev = s.slice(this.i, j);
+        this.i = j;
+        continue;
+      }
+      this.prev = c;
+      this.i++;
+    }
+    if (untilBrace) this.fail(this.i, "unclosed `{ ... }` expression");
+  }
+
+  private string(q: string) {
+    const s = this.s;
+    const start = this.i;
+    let j = start + 1;
+    for (;;) {
+      if (j >= s.length || s[j] === "\n") this.fail(start, "unterminated string literal");
+      if (s[j] === "\\") {
+        j += 2;
+        continue;
+      }
+      if (s[j] === q) break;
+      j++;
+    }
+    this.literals.push({ index: start, text: s.slice(start + 1, j) });
+    this.blank(start + 1, j);
+    this.i = j + 1;
+  }
+
+  private template() {
+    const s = this.s;
+    const start = this.i;
+    const parts: string[] = [];
+    this.i++;
+    let partStart = this.i;
+    for (;;) {
+      if (this.i >= s.length) this.fail(start, "unterminated template literal");
+      const c = s[this.i];
+      if (c === "\\") {
+        this.i += 2;
+        continue;
+      }
+      if (c === "`") {
+        parts.push(s.slice(partStart, this.i));
+        this.blank(partStart, this.i);
+        this.i++;
+        break;
+      }
+      if (c === "$" && s[this.i + 1] === "{") {
+        parts.push(s.slice(partStart, this.i));
+        this.blank(partStart, this.i);
+        this.i += 2;
+        const saved = this.prev;
+        this.prev = "{";
+        this.js(true);
+        this.i++; // the closing `}`
+        this.prev = saved;
+        partStart = this.i;
+        continue;
+      }
+      this.i++;
+    }
+    this.literals.push({ index: start, text: parts.join("") });
+    // parts.length - 1 interpolations; parts[k] is the text before interpolation k, parts[k+1] the text after it.
+    for (let k = 0; k < parts.length - 1; k++) {
+      const before = parts[k].slice(-1);
+      const after = parts[k + 1].slice(0, 1);
+      if (/[\w$]/.test(before) || /[\w$]/.test(after)) {
+        this.issues.push({ index: start, reason: "a template literal interpolation glued to letters or digits (`${a}bc`) is not allowed (it builds identifiers such as `${x}tch`); separate it with a space or punctuation, and pass numeric styles as numbers" });
+        break;
+      }
+      if (k + 1 < parts.length - 1 && parts[k + 1] === "") {
+        this.issues.push({ index: start, reason: "adjacent template literal interpolations (`${a}${b}`) are not allowed (they assemble names and URLs)" });
+        break;
+      }
+    }
+  }
+
+  private regex() {
+    const s = this.s;
+    const start = this.i;
+    let j = start + 1;
+    let inClass = false;
+    for (;;) {
+      if (j >= s.length || s[j] === "\n") this.fail(start, "unterminated regular expression (or an ambiguous `/`)");
+      const c = s[j];
+      if (c === "\\") {
+        j += 2;
+        continue;
+      }
+      if (c === "[") inClass = true;
+      else if (c === "]") inClass = false;
+      else if (c === "/" && !inClass) break;
+      j++;
+    }
+    this.literals.push({ index: start, text: s.slice(start + 1, j) });
+    this.blank(start + 1, j);
+    j++;
+    while (j < s.length && /[a-z]/i.test(s[j])) j++;
+    this.i = j;
+  }
+
+  /** Expression container `{ ... }` inside JSX; `this.i` is at `{`. */
+  private jsxExpression() {
+    this.i++;
+    this.prev = "{";
+    this.js(true);
+    this.i++;
+  }
+
+  private jsxElement(depth: number) {
+    if (depth > MAX_JSX_DEPTH) this.fail(this.i, "JSX nested too deeply");
+    const s = this.s;
+    const start = this.i;
+    this.i++; // `<`
+    if (s[this.i] === ">") {
+      this.i++;
+      this.jsxChildren("", depth);
+      return;
+    }
+    Tokenizer.NAME.lastIndex = this.i;
+    const nm = Tokenizer.NAME.exec(s);
+    if (!nm) this.fail(start, "malformed JSX tag");
+    this.i += nm[0].length;
+    for (;;) {
+      this.skipWs();
+      if (this.i >= s.length) this.fail(start, "unclosed JSX tag");
+      const c = s[this.i];
+      if (c === "/" && s[this.i + 1] === ">") {
+        this.i += 2;
+        return;
+      }
+      if (c === ">") {
+        this.i++;
+        this.jsxChildren(nm[0], depth);
+        return;
+      }
+      if (c === "{") {
+        this.jsxExpression();
+        continue;
+      }
+      Tokenizer.ATTR.lastIndex = this.i;
+      const an = Tokenizer.ATTR.exec(s);
+      if (!an) this.fail(this.i, "unexpected character in a JSX tag");
+      this.i += an[0].length;
+      this.skipWs();
+      if (s[this.i] !== "=") continue;
+      this.i++;
+      this.skipWs();
+      const v = s[this.i];
+      if (v === '"' || v === "'") {
+        const end = s.indexOf(v, this.i + 1);
+        if (end < 0) this.fail(this.i, "unterminated JSX attribute string");
+        this.literals.push({ index: this.i, text: s.slice(this.i + 1, end) });
+        this.blank(this.i + 1, end);
+        this.i = end + 1;
+      } else if (v === "{") {
+        this.jsxExpression();
+      } else if (v === "<") {
+        this.jsxElement(depth + 1);
+      } else {
+        this.fail(this.i, "malformed JSX attribute value");
+      }
+    }
+  }
+
+  private jsxChildren(name: string, depth: number) {
+    const s = this.s;
+    let textStart = this.i;
+    for (;;) {
+      if (this.i >= s.length) this.fail(textStart, "unclosed JSX element");
+      const c = s[this.i];
+      if (c === "<") {
+        this.blank(textStart, this.i);
+        if (s[this.i + 1] === "/") {
+          const end = s.indexOf(">", this.i);
+          if (end < 0 || s.slice(this.i + 2, end).trim() !== name) this.fail(this.i, "mismatched JSX closing tag");
+          this.i = end + 1;
+          return;
+        }
+        this.jsxElement(depth + 1);
+        textStart = this.i;
+        continue;
+      }
+      if (c === "{") {
+        this.blank(textStart, this.i);
+        this.jsxExpression();
+        textStart = this.i;
+        continue;
+      }
+      this.i++;
+    }
+  }
+}
+
+function scanCode(content: string): CodeScan {
+  const t = new Tokenizer(content);
+  try {
+    t.js(false);
+    return { code: t.out.join(""), literals: t.literals, issues: t.issues, error: null };
+  } catch (e) {
+    if (!(e instanceof ScanError)) throw e;
+    return { code: t.out.join(""), literals: t.literals, issues: t.issues, error: { index: e.index, reason: e.reason } };
+  }
+}
+
+/** Roots on which computed access with a variable key is refused (DOM nodes, events, globals, built-ins). */
+const SUSPICIOUS_ROOTS = new Set([
+  "current", "target", "currentTarget", "nativeEvent", "srcElement", "relatedTarget", "view", "this", "window", "document",
+  "globalThis", "self", "top", "parent", "frames", "opener", "navigator", "location", "history", "Object", "Reflect",
+  "Function", "Array", "String", "Number", "Boolean", "Symbol", "Math", "JSON", "Promise", "React", "Intl", "Date",
+  "RegExp", "Error", "Map", "Set", "WeakMap", "WeakSet", "Iterator",
+]);
+
+/**
+ * Computed member access `obj[key]`. Allowed keys: nothing (`T[]`), an integer, a plain string/template literal
+ * without interpolation (its text is scanned by the raw rules), or a simple identifier / dotted property path
+ * (optionally `+/- integer`). A variable key is additionally refused on suspicious roots, on the result of
+ * another computed access, a call, a cast or a non-null assertion.
+ */
+function checkComputedAccess(code: string, out: string[]) {
+  for (let p = 0; p < code.length; p++) {
+    if (code[p] !== "[") continue;
+    let q = p - 1;
+    while (q >= 0 && /\s/.test(code[q])) q--;
+    if (q < 0) continue;
+    const pc = code[q];
+    let rootWord = "";
+    let member: boolean;
+    if (pc === "]" || pc === ")") member = true;
+    else if (pc === "." && code[q - 1] === "?") {
+      member = true;
+      let r = q - 2;
+      while (r >= 0 && /\s/.test(code[r])) r--;
+      let w = r;
+      while (w >= 0 && /[\w$]/.test(code[w])) w--;
+      rootWord = code.slice(w + 1, r + 1);
+    } else if (pc === "!") member = q > 0 && /[\w$)\]]/.test(code[q - 1]);
+    else if (/[\w$]/.test(pc)) {
+      let r = q;
+      while (r >= 0 && /[\w$]/.test(code[r])) r--;
+      rootWord = code.slice(r + 1, q + 1);
+      member = !EXPR_KEYWORDS.has(rootWord);
+    } else member = false;
+    if (!member) continue;
+    let d = 0;
+    let e = p;
+    for (; e < code.length; e++) {
+      if (code[e] === "[") d++;
+      else if (code[e] === "]" && --d === 0) break;
+    }
+    const key = code.slice(p + 1, e).trim();
+    const literalKey = key === "" || /^\d+$/.test(key) || /^(["'`])\s*\1$/.test(key);
+    if (literalKey) continue;
+    const simpleKey = /^[A-Za-z_$][\w$]*(\s*\??\.\s*[A-Za-z_$][\w$]*)*(\s*[-+]\s*\d+)?$/.test(key);
+    if (!simpleKey) {
+      out.push(`line ${lineOf(code, p)}: computed member access with a built key (template literal, concatenation, call or expression) is not allowed; use a literal or a plain variable`);
+      return;
+    }
+    if (pc === "]" || pc === ")" || pc === "!") {
+      out.push(`line ${lineOf(code, p)}: computed member access with a variable key on the result of another computed access, a call, a cast or a non-null assertion is not allowed`);
+      return;
+    }
+    if (SUSPICIOUS_ROOTS.has(rootWord)) {
+      out.push(`line ${lineOf(code, p)}: computed member access with a variable key on \`${rootWord}\` (DOM node, event, global or built-in) is not allowed`);
+      return;
+    }
+  }
+}
+
+/** Rules applied to the code view (comments, strings, template text, regex bodies and JSX text removed). */
+const CODE_VIEW_RULES: readonly Rule[] = [
+  { re: /\blocation\b/g, reason: "`location` is not allowed anywhere in code (it reaches navigation: location.href, location.assign, w.location)" },
+  { re: /\bopen\s*\(/g, reason: "`open(` / `.open(` is not allowed (window.open, document.open)" },
+  { re: /\bObject\s*(\?\.|\.)\s*(keys|entries|values|getOwnPropertyNames|getOwnPropertyDescriptors?|getOwnPropertySymbols|getPrototypeOf)\b|\bObject\s*(\?\.\s*)?\[/g, reason: "property enumeration/reflection (`Object.keys/entries/values/getOwnPropertyNames/getOwnPropertyDescriptor(s)`) is not allowed" },
+  { re: /\bfor\s*\(\s*(const|let|var)\s+[\w$]+\s+in\b/g, reason: "`for...in` property enumeration is not allowed" },
+  { re: /(?<!\.\s*)\b(self|top|parent|frames|opener|window|globalThis|document|ownerDocument|defaultView)\b(?!\s*:(?!:))|\?\s*(self|top|parent|frames|opener)\s*:/g, reason: "window aliases (self, top, parent, frames, opener, globalThis, ownerDocument, defaultView) are not allowed as identifiers" },
+  { re: /\b\w*Storage\b/g, reason: "`Storage` (localStorage/sessionStorage) is not allowed" },
+  { re: /\bthis\b/g, reason: "`this` is not allowed (use function components and props)" },
+  { re: /\bany\b|\bas\s+unknown\b/g, reason: "type-system escapes (`any`, `as unknown`) are not allowed in console-edited code" },
+  { re: /\b(useRef|createRef|forwardRef|useImperativeHandle|findDOMNode|cloneElement|Children)\b|\bref\s*[=:]/g, reason: "refs (useRef, ref=, forwardRef, cloneElement) are not allowed: a DOM node reaches `window` and the session" },
+  { re: /\b(currentTarget|nativeEvent|srcElement|relatedTarget|composedPath|parentElement|parentNode|offsetParent|getRootNode)\b|\btarget\b(?!\s*=)/g, reason: "event targets and DOM traversal (event.target, currentTarget, nativeEvent, parentNode) are not allowed: they reach `window`" },
+  { re: /\.\s*(concat|replace|replaceAll|split|reverse|substr|substring|charAt|charCodeAt|codePointAt|padStart|padEnd|repeat|normalize)\s*\(|\bString\s*(\?\.|\.)\s*raw\b/g, reason: "string-building helpers (concat, replace, split, reverse, substring, charAt, padStart, repeat, String.raw) are not allowed" },
+  { re: /["'`]\s*\+(?![+=])|(?<![+])\+\s*["'`]|\+=\s*["'`]/g, reason: "concatenating strings with `+` is not allowed (use one literal, or a template literal with separated interpolations)" },
+  { re: /\b(src|href|srcSet|action|formAction|poster|ping|xlinkHref)\s*=\s*\{?\s*`[^`]*\$\{/g, reason: "URL attributes built from a template literal with interpolations (`href={`...${x}`}`) are not allowed" },
+  { re: /\.\s*(src|href|action|srcset|data|cookie|domain)\s*=(?!=)/g, reason: "assigning DOM URL/cookie properties (`.src =`, `.href =`) is not allowed" },
+];
+
+/** Raw-text rules for names that are typically hidden inside strings or template text. */
+const RAW_NAME_RULES: readonly Rule[] = [
+  { re: /auth-token/gi, reason: "the Supabase session storage key (`-auth-token`) is not allowed" },
+  { re: /\bsb-/gi, reason: "Supabase storage key prefixes (`sb-`) are not allowed" },
+  { re: /[\w$}]Storage\b/g, reason: "`Storage` (localStorage/sessionStorage, also assembled as `${x}Storage`) is not allowed" },
+  { re: /@ts-(ignore|expect-error|nocheck)/g, reason: "TypeScript suppression comments (@ts-ignore/@ts-expect-error/@ts-nocheck) are not allowed" },
+  { re: /\.\s*join\s*\((?!\s*(["'])[^"'\n]*\s[^"'\n]*\1\s*\))/g, reason: "`.join(...)` is only allowed with a literal separator that contains whitespace (`.join(\" \")`)" },
+];
+
+/** Lower-cased substrings refused inside any string/template/regex literal (catches `"xfetchx".slice(1, -1)`). */
+const LITERAL_SUBSTRINGS: readonly string[] = [
+  "fetch", "constructor", "prototype", "__proto__", "ownerdocument", "defaultview", "globalthis", "localstorage",
+  "sessionstorage", "auth-token", "opener", "sendbeacon", "xmlhttprequest", "websocket", "eventsource", "postmessage",
+  "indexeddb", "cookie", "innerhtml", "outerhtml", "supabase", "access_token", "refresh_token",
+];
+
+function checkTokens(content: string, out: string[]) {
+  const scan = scanCode(content);
+  if (scan.error) {
+    out.push(`line ${lineOf(content, scan.error.index)}: code could not be tokenised safely (${scan.error.reason}); write plain TSX`);
+    return;
+  }
+  for (const issue of scan.issues) out.push(`line ${lineOf(content, issue.index)}: ${issue.reason}`);
+  applyRules(scan.code, CODE_VIEW_RULES, out);
+  checkComputedAccess(scan.code, out);
+  for (const lit of scan.literals) {
+    const squashed = lit.text.replace(/\s+/g, "").toLowerCase();
+    const hit = LITERAL_SUBSTRINGS.find((w) => squashed.includes(w));
+    if (hit) {
+      out.push(`line ${lineOf(content, lit.index)}: string literals containing \`${hit}\` are not allowed`);
+      break;
+    }
+  }
+}
+
 function checkCode(path: string, content: string): string[] {
   const out: string[] = [];
   applyRules(content, CODE_RULES, out);
+  checkTokens(content, out);
+  applyRules(content, RAW_NAME_RULES, out);
   // Remove only the exact allow-listed href attributes, then look for any remaining URL.
   let withoutDocLinks = content;
   for (const u of ALLOWED_DOC_LINKS) {

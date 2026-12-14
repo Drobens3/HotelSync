@@ -196,20 +196,29 @@ export const handleChat: Handler = async (req, deps, requestId) => {
 
   const request = buildClaudeRequest(agent, [...history, { role: "user", content: message + context }]);
 
-  // ADR-013: budget is checked BEFORE the call, against a worst-case estimate of this call.
+  // ADR-013: budget is checked BEFORE the call, against a worst-case estimate of this call, and that estimate is
+  // reserved in the database atomically (Vera F2), so concurrent calls cannot overshoot the cap together.
   const spent = await store.spentTodayMicroUsd();
   const budget = getDevBudgetMicroUsd();
   const estimate = estimateMaxCostMicroUsd(agent.model, JSON.stringify(request).length, MAX_TOKENS);
-  if (spent + estimate > budget) {
-    throw new HttpError(429, "budget_exceeded", `Daily development-agent AI budget reached (${usd(spent)} spent of ${usd(budget)}; this call could cost up to ${usd(estimate)}). Try again tomorrow (UTC) or raise AI_DAILY_BUDGET_CENTS_DEV_AGENTS.`);
-  }
+  const budgetError = () => new HttpError(429, "budget_exceeded", `Daily development-agent AI budget reached (${usd(spent)} spent of ${usd(budget)}; this call could cost up to ${usd(estimate)}). Try again tomorrow (UTC) or raise AI_DAILY_BUDGET_CENTS_DEV_AGENTS.`);
+  if (spent + estimate > budget) throw budgetError();
 
   if (!conversationId) conversationId = await store.createConversation(agent.id, message.slice(0, 80));
   await store.addMessage(conversationId, "user", message);
 
+  const reservation = await store.reserveUsage({ agent_id: agent.id, model: agent.model, max_cost_micro_usd: estimate, cap_micro_usd: budget });
+  if (!reservation.ok) {
+    if (reservation.reason === "budget") throw budgetError();
+    if (reservation.reason === "rate_limit") throw new HttpError(429, "rate_limited", "Too many AI requests. Please wait a few minutes and try again.");
+    throw new HttpError(503, "ai_not_configured", "AI usage could not be recorded, so no AI request was sent.");
+  }
   const resp = await callClaude(ai, request, requestId);
   const cost = costMicroUsd(agent.model, resp.usage);
-  await store.recordUsage({ agent_id: agent.id, model: agent.model, input_tokens: resp.usage.input_tokens, output_tokens: resp.usage.output_tokens, cost_micro_usd: cost });
+  const inTok = resp.usage.input_tokens + (resp.usage.cache_creation_input_tokens ?? 0) + (resp.usage.cache_read_input_tokens ?? 0);
+  if (!(await store.settleUsage(reservation.id, { input_tokens: inTok, output_tokens: resp.usage.output_tokens, cost_micro_usd: cost }))) {
+    console.error(`[${requestId}] usage settlement failed; the reservation keeps its worst-case cost`);
+  }
 
   const text = resp.content.filter((b) => b.type === "text" && typeof b.text === "string").map((b) => b.text).join("\n").trim();
   const toolUses = resp.content.filter((b) => b.type === "tool_use");

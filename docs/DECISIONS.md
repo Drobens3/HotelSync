@@ -165,19 +165,23 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
 - **Context:** With ADR-015, any member could call the usage RPC directly and use up their organization's daily AI budget. ADR-011 still forbids a service-role key.
 - **Decision:**
   - The Netlify Functions sign every usage record with HMAC-SHA256, using `AI_USAGE_SIGNING_SECRET` (at least 32 characters, set in the Netlify UI). The database keeps the same value encrypted in **Supabase Vault**, under the name `ai_usage_signing_secret`. The owner stores it once with `supabase/manual/set-ai-usage-signing-secret.sql`.
-  - `public.record_ai_usage_signed(payload, signature)` accepts a record only when all of these hold:
-    - the signature matches;
-    - the payload's user is the caller (`auth.uid()`);
-    - the record was issued within the last 5 minutes;
-    - its nonce has never been used;
-    - the per-call bounds hold;
-    - the caller is a member of the organization (or super_admin for development usage).
-  - The unsigned recorders (`record_ai_usage`, `record_dev_ai_usage`) were dropped.
+  - **Reserve, then settle (revised after Vera's second review, F2/F4).** Every Claude call is preceded by `public.reserve_ai_usage(payload, signature)`. The payload is signed by the server and carries the worst possible cost of the call and the caps (hotel: the organization's and the platform-wide cap; dev: the dev cap). Under one lock per agent kind, the database:
+    - checks the signature;
+    - checks that the payload's user is the caller (`auth.uid()`);
+    - checks that the payload was issued within the last 5 minutes and its nonce has never been used;
+    - checks the per-call bounds and membership (or super_admin for development usage);
+    - refuses the 61st reservation per user in 10 minutes;
+    - refuses when spend today, including other calls still in flight, plus the worst case would pass a cap;
+    - otherwise inserts an open row holding the worst case.
+
+    After the call, `public.settle_ai_usage(payload, signature)` replaces the worst case with the real usage, once, and only for the caller's own reservation.
+  - The unsigned recorders (`record_ai_usage`, `record_dev_ai_usage`) and the unsigned platform-spend query were dropped.
   - Every check fails closed:
-    - if either copy of the secret is missing, no Claude call is made;
-    - if a record is refused, the tool loop stops;
-    - if the platform budget check fails, the call is refused.
+    - if either copy of the secret is missing, nothing can be reserved and no Claude call is made;
+    - if a reservation is refused, no Claude call is made;
+    - if a settlement fails, the worst case stays counted (over-counting, never losing spend) and the tool loop stops.
 - **Consequences:**
   - Browsers never see the secret, so members cannot forge or replay usage.
   - The secret exists in two places (Netlify and Vault); rotating it means updating both.
+  - The caps are enforced atomically in the database, so simultaneous requests cannot overshoot together. A single call can still cost more than its reservation when the 3-characters-per-token estimate is too low (for example CJK text, F5); the real cost is what gets settled and counted.
   - Migration `20261219000001`; tests `supabase/tests/15_signed_ai_usage.sql`, `netlify/lib/aiGate.test.ts` and the hotel/console unit tests.

@@ -2,10 +2,11 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { supabaseCspPlugin } from "./build/supabaseCsp";
 
 // Only VITE_-prefixed variables reach the browser bundle. Never prefix a secret with VITE_.
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), supabaseCspPlugin()],
   server: { port: 5173, strictPort: true },
   build: {
     outDir: "dist",
@@ -25,6 +26,6 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}", "netlify/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "netlify/**/*.test.ts", "build/**/*.test.ts"],
   },
 });

@@ -31,7 +31,13 @@ vi.mock("@supabase/supabase-js", () => ({
       st.rpcCalls.push({ name, params });
       if (st.rpc[name]) return Promise.resolve(st.rpc[name](params));
       if (name === "ai_spend_today") return Promise.resolve({ data: st.spend, error: null });
-      if (name === "hotel_platform_budget_allows") return Promise.resolve({ data: true, error: null });
+      if (name === "reserve_ai_usage") {
+        // MOCKED database cap check: the real one is supabase/tests/15_signed_ai_usage.sql
+        const p = JSON.parse(String(params.p_payload)) as { max_cost_usd_micros: number; cap_usd_micros: number; platform_cap_usd_micros: number };
+        if (st.spend + p.max_cost_usd_micros > Math.min(p.cap_usd_micros, p.platform_cap_usd_micros)) return Promise.resolve({ data: null, error: { code: "53400", message: "daily AI budget reached" } });
+        return Promise.resolve({ data: "99999999-9999-4999-8999-999999999999", error: null });
+      }
+      if (name === "settle_ai_usage") return Promise.resolve({ data: "99999999-9999-4999-8999-999999999999", error: null });
       if (name === "create_hotel_agent_conversation") return Promise.resolve({ data: CONV, error: null });
       if (name === "create_hotel_proposal") {
         const p = params as { p_tool: string; p_args: unknown; p_summary: string };
@@ -245,7 +251,8 @@ describe("POST /api/hotel-agents/chat: authorization and gates (no Claude call)"
     st.spend = 250_000; // 25 cents default cap (owner decision)
     await expect(chat({})).rejects.toMatchObject({ status: 429, code: "budget_exceeded" });
     expect(mock.requests).toHaveLength(0);
-    expect(callsOf("record_ai_usage_signed")).toHaveLength(0);
+    expect(callsOf("reserve_ai_usage")).toHaveLength(0);
+    expect(callsOf("settle_ai_usage")).toHaveLength(0);
   });
   it("live AI is OFF by default: without AI_LIVE_ENABLED=true nothing is sent (503), even with a key", async () => {
     vi.stubEnv("AI_LIVE_ENABLED", "");
@@ -259,15 +266,25 @@ describe("POST /api/hotel-agents/chat: authorization and gates (no Claude call)"
     await expect(chat({})).rejects.toMatchObject({ status: 503, message: expect.stringContaining("signing") });
     expect(mock.requests).toHaveLength(0);
   });
-  it("platform-wide hotel cap refuses before any Claude call; a failing check fails closed", async () => {
-    st.rpc.hotel_platform_budget_allows = () => ({ data: false, error: null });
+  it("the database refuses the reservation -> no Claude call: cap 429, rate limit 429, anything else 503 (Vera F2)", async () => {
+    st.rpc.reserve_ai_usage = () => ({ data: null, error: { code: "53400", message: "daily AI budget reached" } });
     await expect(chat({})).rejects.toMatchObject({ status: 429, code: "budget_exceeded" });
-    st.rpc.hotel_platform_budget_allows = () => ({ data: null, error: { code: "XX000", message: "boom" } });
-    await expect(chat({})).rejects.toMatchObject({ status: 429 });
+    st.rpc.reserve_ai_usage = () => ({ data: null, error: { code: "P0001", message: "usage rate limit reached" } });
+    await expect(chat({})).rejects.toMatchObject({ status: 429, code: "rate_limited" });
+    for (const code of ["55000", "42501", "XX000"]) {
+      st.rpc.reserve_ai_usage = () => ({ data: null, error: { code, message: "x" } });
+      await expect(chat({})).rejects.toMatchObject({ status: 503, code: "ai_not_configured" });
+    }
     expect(mock.requests).toHaveLength(0);
   });
+  it("platform-wide hotel cap is signed into every reservation", async () => {
+    vi.stubEnv("AI_PLATFORM_DAILY_BUDGET_CENTS_HOTEL_AGENTS", "10");
+    mock.queue.push(textReply("ok"));
+    await chat({});
+    expect(JSON.parse(String(callsOf("reserve_ai_usage")[0].params.p_payload))).toMatchObject({ cap_usd_micros: 250_000, platform_cap_usd_micros: 100_000 });
+  });
   it("if usage cannot be recorded, the tool loop stops (fail closed)", async () => {
-    st.rpc.record_ai_usage_signed = () => ({ data: null, error: { code: "42501", message: "invalid usage signature" } });
+    st.rpc.settle_ai_usage = () => ({ data: null, error: { code: "P0002", message: "reservation not found or already settled" } });
     mock.queue.push(toolReply("list_rooms", {}, "t1"), textReply("never reached"));
     const body = await (await chat({})).json();
     expect(mock.requests).toHaveLength(1);
@@ -275,6 +292,7 @@ describe("POST /api/hotel-agents/chat: authorization and gates (no Claude call)"
   });
   it("budget cap follows AI_DAILY_BUDGET_CENTS_HOTEL_AGENTS", async () => {
     vi.stubEnv("AI_DAILY_BUDGET_CENTS_HOTEL_AGENTS", "50");
+    vi.stubEnv("AI_PLATFORM_DAILY_BUDGET_CENTS_HOTEL_AGENTS", "100");
     st.spend = 500_000;
     await expect(chat({})).rejects.toMatchObject({ code: "budget_exceeded" });
     st.spend = 495_000; // below the cap, but this call's WORST CASE would cross it -> refused before sending
@@ -304,9 +322,16 @@ describe("POST /api/hotel-agents/chat: tool loop", () => {
     expect(sent.body.system[1].text).toContain("Signed-in staff role: front_desk");
     expect(sent.body.tools!.map((x) => x.name).sort()).toEqual(["assign_room", "check_in", "check_out", "find_guest", "get_folio", "get_reservation", "list_arrivals", "list_departures", "list_rooms"]);
     for (const tool of sent.body.tools!) expect(Object.keys(tool).sort()).toEqual(["description", "input_schema", "name", "strict"]);
-    const signed = callsOf("record_ai_usage_signed")[0].params as { p_payload: string; p_signature: string };
-    expect(JSON.parse(signed.p_payload)).toMatchObject({ v: 1, kind: "hotel", organization_id: ORG_A, user_id: "00000000-0000-4000-8000-0000000000a1", agent_id: "front-desk", model: "claude-sonnet-5-5", input_tokens: 9000, output_tokens: 600, cost_usd_micros: 24000 });
-    expect(signed.p_signature).toBe(createHmac("sha256", "test-signing-secret-0123456789abcdef").update(signed.p_payload).digest("hex"));
+    // Reserved (signed) BEFORE the call, with the worst case and both caps; settled (signed) after it.
+    expect(rpcNames().indexOf("reserve_ai_usage")).toBeLessThan(rpcNames().indexOf("settle_ai_usage"));
+    const reserved = callsOf("reserve_ai_usage")[0].params as { p_payload: string; p_signature: string };
+    const rp = JSON.parse(reserved.p_payload);
+    expect(rp).toMatchObject({ v: 1, op: "reserve", kind: "hotel", organization_id: ORG_A, user_id: USER, agent_id: "front-desk", model: "claude-sonnet-5-5", cap_usd_micros: 250_000, platform_cap_usd_micros: 250_000 });
+    expect(rp.max_cost_usd_micros).toBeGreaterThan(1024 * 10); // at least the full max_tokens of output ($10/MTok)
+    expect(reserved.p_signature).toBe(createHmac("sha256", "test-signing-secret-0123456789abcdef").update(reserved.p_payload).digest("hex"));
+    const settled = callsOf("settle_ai_usage")[0].params as { p_payload: string; p_signature: string };
+    expect(JSON.parse(settled.p_payload)).toMatchObject({ v: 1, op: "settle", reservation_id: "99999999-9999-4999-8999-999999999999", user_id: USER, input_tokens: 9000, output_tokens: 600, cost_usd_micros: 24000 });
+    expect(settled.p_signature).toBe(createHmac("sha256", "test-signing-secret-0123456789abcdef").update(settled.p_payload).digest("hex"));
     expect(body.usage.cost_usd_micros).toBe(24000);
   });
 
@@ -326,7 +351,8 @@ describe("POST /api/hotel-agents/chat: tool loop", () => {
     expect(toolResult.content.endsWith("</untrusted>")).toBe(true);
     expect(toolResult.content.slice(0, -"</untrusted>".length)).not.toContain("</untrusted"); // forged closing tag neutralised
     expect(callsOf("record_hotel_agent_tool_call")[0].params).toMatchObject({ p_tool: "get_dashboard", p_status: "ok" });
-    expect(callsOf("record_ai_usage_signed")).toHaveLength(2);
+    expect(callsOf("reserve_ai_usage")).toHaveLength(2);
+    expect(callsOf("settle_ai_usage")).toHaveLength(2);
   });
 
   it("WRITE tool never executes: only a pending proposal is created (no check_in RPC call)", async () => {
@@ -420,8 +446,8 @@ describe("POST /api/hotel-agents/chat: tool loop", () => {
   });
 
   it("stops the loop when the budget is used up mid-conversation", async () => {
-    let checks = 0; // platform-wide cap allows the first call, refuses the second
-    st.rpc.hotel_platform_budget_allows = () => ({ data: checks++ === 0, error: null });
+    let checks = 0; // the database reserves the first call and refuses the second (cap reached)
+    st.rpc.reserve_ai_usage = () => (checks++ === 0 ? { data: "99999999-9999-4999-8999-999999999999", error: null } : { data: null, error: { code: "53400", message: "daily AI budget reached" } });
     mock.queue.push(toolReply("list_rooms", {}, "t1", { input_tokens: 5000, output_tokens: 500 }), textReply("never reached"));
     const body = await (await chat({})).json();
     expect(mock.requests).toHaveLength(1);

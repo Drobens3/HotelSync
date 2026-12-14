@@ -122,6 +122,11 @@ async function main() {
     check(/max-age=(\d{8,})/.test(h(root.res, "strict-transport-security")), "HSTS present with long max-age");
   }
 
+  // 2b. Supabase CSP pin injected at build time (build/supabaseCsp.ts): the meta policy must name one exact origin.
+  const metaCsp = [...root.text.matchAll(/<meta[^>]*http-equiv="Content-Security-Policy"[^>]*content="([^"]*)"/g)].map((m) => m[1].replace(/&#39;|&apos;/g, "'"));
+  const pinOk = metaCsp.length === 1 && /^connect-src 'self' (https:\/\/[a-z0-9]{10,40}\.supabase\.co|http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?)$/.test(metaCsp[0]);
+  check(pinOk, "index.html pins CSP connect-src to one exact Supabase origin (meta, no wildcard)", metaCsp.length ? `meta: ${metaCsp.join(" | ").slice(0, 160)}` : "no CSP meta found (was VITE_SUPABASE_URL set at build time?)");
+
   // 3. SPA deep links
   for (const p of ["/login", "/dashboard", "/rooms", "/agents", "/some/unknown/deep-link"]) {
     const r = await get(p, { accept: "text/html" });
@@ -220,6 +225,17 @@ async function main() {
   ];
   const hits = [];
   for (const f of [...served, ...local]) for (const [label, re] of patterns) if (re.test(f.text)) hits.push(`${label} in ${f.name}`);
+  // A legacy Supabase service-role key is a JWT whose payload is base64url JSON {"role":"service_role"},
+  // so the /service_role/ text pattern cannot see it (Vera F7). Decode every JWT-shaped string and flag the role.
+  // Payloads are decoded in memory only; nothing from them is printed except the role label and file name.
+  for (const f of [...served, ...local]) {
+    for (const m of f.text.matchAll(/eyJ[A-Za-z0-9_-]{5,}\.(eyJ[A-Za-z0-9_-]{5,})\.[A-Za-z0-9_-]*/g)) {
+      try {
+        const role = JSON.parse(Buffer.from(m[1], "base64url").toString("utf8"))?.role;
+        if (role === "service_role") hits.push(`Supabase service_role JWT in ${f.name}`);
+      } catch { /* not JSON: not a Supabase key */ }
+    }
+  }
   check(hits.length === 0, `no secret patterns in ${served.length} served + ${local.length} local bundle files`, hits.join("; "));
   // Optional: if the owner exports the real secret values locally, ensure they are not in the bundle.
   // Values are read from this process's environment only and never printed.

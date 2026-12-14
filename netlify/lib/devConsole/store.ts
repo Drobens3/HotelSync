@@ -3,7 +3,7 @@
 // Only dev_* tables, profiles and the dev rows of ai_usage are touched: never hotel or guest data.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { HttpError } from "../http.ts";
-import { getUsageSigningSecret, signUsage } from "../aiGate.ts";
+import { getUsageSigningSecret, reserveUsage, settleUsage, type ReserveResult } from "../aiGate.ts";
 
 export type ProposalStatus = "pending" | "approved" | "rejected" | "committed" | "failed" | "stale" | "expired";
 
@@ -36,7 +36,10 @@ export type RejectResult = { ok: true } | { ok: false; reason: "not_found" | "no
 export interface DevStore {
   isSuperAdmin(userId: string): Promise<boolean>;
   spentTodayMicroUsd(): Promise<number>;
-  recordUsage(u: { agent_id: string; model: string; input_tokens: number; output_tokens: number; cost_micro_usd: number }): Promise<void>;
+  /** Reserves the worst case of one call against the dev cap (in the database, before the call). */
+  reserveUsage(r: { agent_id: string; model: string; max_cost_micro_usd: number; cap_micro_usd: number }): Promise<ReserveResult>;
+  /** Settles a reservation with the real usage; false if it could not be recorded (the worst case then stays counted). */
+  settleUsage(reservationId: string, u: { input_tokens: number; output_tokens: number; cost_micro_usd: number }): Promise<boolean>;
   createConversation(agentId: string, title: string): Promise<string>;
   getConversation(id: string): Promise<{ id: string; agent_id: string } | null>;
   listMessages(conversationId: string, limit: number): Promise<{ role: "user" | "assistant"; content: string }[]>;
@@ -82,15 +85,25 @@ export class SupabaseDevStore implements DevStore {
     return Number(data ?? 0);
   }
 
-  async recordUsage(u: { agent_id: string; model: string; input_tokens: number; output_tokens: number; cost_micro_usd: number }) {
+  private secret(): string {
     // Signed with AI_USAGE_SIGNING_SECRET; the database verifies it (migration 20261219000001). Fails closed.
     const secret = getUsageSigningSecret();
     if (!secret) throw new HttpError(503, "ai_not_configured", "AI usage signing is not configured (AI_USAGE_SIGNING_SECRET).");
-    const { error } = await this.db.rpc("record_ai_usage_signed", signUsage({
-      kind: "dev", organization_id: null, user_id: this.userId, agent_id: u.agent_id, model: u.model,
+    return secret;
+  }
+
+  async reserveUsage(r: { agent_id: string; model: string; max_cost_micro_usd: number; cap_micro_usd: number }) {
+    return reserveUsage(this.db, {
+      kind: "dev", organization_id: null, user_id: this.userId, agent_id: r.agent_id, model: r.model,
+      max_cost_usd_micros: r.max_cost_micro_usd, cap_usd_micros: r.cap_micro_usd, platform_cap_usd_micros: null,
+    }, this.secret());
+  }
+
+  async settleUsage(reservationId: string, u: { input_tokens: number; output_tokens: number; cost_micro_usd: number }) {
+    return settleUsage(this.db, {
+      reservation_id: reservationId, user_id: this.userId,
       input_tokens: u.input_tokens, output_tokens: u.output_tokens, cost_usd_micros: u.cost_micro_usd,
-    }, secret));
-    if (error) dbFail("usage", error);
+    }, this.secret());
   }
 
   async createConversation(agentId: string, title: string) {

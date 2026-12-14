@@ -98,3 +98,11 @@ describe("cost", () => {
     expect(costMicroUsd("claude-sonnet-5-5", { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 1000 })).toBe(2000 + 1000 + 200);
   });
 });
+
+describe("landing feature list (Vera F1)", () => {
+  it("the data file is console-editable but the component that renders it is not", () => {
+    expect(validatePath("public/content/landing-features.json")).toBe("ok");
+    expect(validatePath("src/components/LandingFeatures.tsx")).toBe("not_allowlisted");
+    expect(validatePath("src/routes/Landing.tsx")).toBe("not_allowlisted");
+  });
+});

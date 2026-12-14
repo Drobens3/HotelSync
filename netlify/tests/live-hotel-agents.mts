@@ -145,8 +145,9 @@ try {
   for (const m of made) await act(owner.token, m.id, "approve", { sha256: m.args_sha256 });
   check("both approved charges are posted (2 ledger entries)", psql(`select count(*) from public.folio_entries where folio_id = '${folioId}' and description = '${desc}'`) === "2");
 
-  // 5c. Signed usage (ADR-016): every Claude call made above was recorded with a valid server signature.
-  check("every mocked Claude call was recorded as signed usage", psql(`select count(*) from public.ai_usage where organization_id = '${orgId}' and nonce is not null`) === String(mock.requests.length), `${mock.requests.length} calls`);
+  // 5c. Signed usage (ADR-016): every Claude call made above was reserved before it and settled after it.
+  check("every mocked Claude call was reserved and settled as signed usage", psql(`select count(*) from public.ai_usage where organization_id = '${orgId}' and nonce is not null and settled`) === String(mock.requests.length), `${mock.requests.length} calls`);
+  check("no reservation is left open", psql(`select count(*) from public.ai_usage where organization_id = '${orgId}' and not settled`) === "0");
   const callsBefore = mock.requests.length;
   process.env.AI_LIVE_ENABLED = "false";
   const off = await postChat(owner.token, { organization_id: orgId, property_id: propertyId, agent_id: "concierge", message: "weather?" });

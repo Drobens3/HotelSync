@@ -130,7 +130,7 @@ try {
   const p1 = b1.proposal!;
   const dbRow = psql(`select status || ':' || proposal_sha256 || ':' || (encode(sha256(convert_to(canonical_payload,'UTF8')),'hex') = proposal_sha256) from public.dev_change_proposals where id = '${p1.id}'`);
   check("DB row pending, sha256 computed by Postgres equals the server's", dbRow === `pending:${p1.proposal_sha256}:true`, dbRow);
-  check("usage recorded in ai_usage (agent_kind dev)", psql(`select count(*) from public.ai_usage where agent_kind = 'dev' and user_id = '${admin.id}'`) === "1");
+  check("usage reserved and settled in ai_usage (agent_kind dev)", psql(`select count(*) from public.ai_usage where agent_kind = 'dev' and user_id = '${admin.id}' and settled and nonce is not null`) === "1");
   check("messages stored (user + assistant)", psql(`select count(*) from public.dev_agent_messages where conversation_id = '${b1.conversation_id}'`) === "2");
 
   // --- RLS: the plain user sees nothing, cannot approve via PostgREST directly

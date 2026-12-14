@@ -8,7 +8,7 @@ import { errorResponse, HttpError, json, methodNotAllowed, requestIdOf } from ".
 import { canApprove, canUseAgent, getAgent, getTool, listAgents, toolsFor, wireTool, type AgentDef, type ToolDef } from "./catalog.ts";
 import { callClaude, type ClaudeBlock } from "./claude.ts";
 import { centsToMicros, getAnthropicConfig, getHotelBudgetCents, getPlatformHotelBudgetCents } from "./config.ts";
-import { AI_DISABLED_MESSAGES, aiDisabledReason, getUsageSigningSecret, signUsage } from "../aiGate.ts";
+import { AI_DISABLED_MESSAGES, aiDisabledReason, getUsageSigningSecret, reserveUsage, settleUsage } from "../aiGate.ts";
 import { costMicroUsd } from "./pricing.ts";
 import { canonicalJson, capResult, executeReadTool, executeWriteRpc, sha256Hex, summarizeProposal, todayInTimeZone, ToolError, type PropertyCtx } from "./tools.ts";
 import { validateToolInput } from "./validate.ts";
@@ -56,16 +56,14 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
   throw new HttpError(400, "invalid_request", "Body must be a JSON object");
 }
 
-/** Upper bound for one call: every input character counted as a token billed as a cache write, plus max output. */
+/**
+ * Upper bound for one call, reserved in the database before sending: input estimated at one token per 3 characters
+ * of the request JSON (Vera F5: a deliberate trade-off; text such as CJK can exceed it, so one call may overshoot
+ * its reservation, and the real cost is what gets settled and counted), billed as cache writes, plus max output.
+ */
 function worstCaseMicros(model: string, request: unknown, maxOutput: number): number {
   const inputTokens = Math.ceil(JSON.stringify(request).length / 3);
   return costMicroUsd(model, { input_tokens: 0, cache_creation_input_tokens: inputTokens, output_tokens: maxOutput });
-}
-
-async function platformAllows(supabase: SupabaseClient, neededMicros: number, capMicros: number): Promise<boolean> {
-  const { data, error } = await supabase.rpc("hotel_platform_budget_allows", { p_needed_micros: neededMicros, p_cap_micros: capMicros });
-  if (error) { console.error(`platform budget check failed: ${error.code ?? ""}`); return false; } // fail closed
-  return data === true;
 }
 
 async function spentTodayMicros(supabase: SupabaseClient, orgId: string): Promise<number> {
@@ -247,7 +245,7 @@ export async function handleChat(req: Request, requestId: string): Promise<Respo
   if (!ai || !signingSecret) throw E.notConfigured(); // live AI off by default: nothing is sent, nothing is charged
   const budgetMicros = centsToMicros(getHotelBudgetCents());
   const platformMicros = centsToMicros(getPlatformHotelBudgetCents());
-  let spent = await spentTodayMicros(supabase, orgId);
+  const spent = await spentTodayMicros(supabase, orgId);
   if (spent >= budgetMicros) throw E.budget(); // before any Claude call
 
   // conversation (creator only; RLS also lets owners/managers read others', but only the creator may continue one)
@@ -303,23 +301,30 @@ export async function handleChat(req: Request, requestId: string): Promise<Respo
       messages,
       ...(allowed.length > 0 ? { tools: allowed.map(wireTool), tool_choice: { type: "auto" } } : {}),
     };
-    // Worst case of THIS call (all input billed as cache writes, full max_tokens of output), checked against the
-    // hotel's cap and the platform-wide cap BEFORE sending, so a call cannot start when it could exceed a cap.
+    // Reserve the worst case of THIS call in the database BEFORE sending (Vera F2). The database checks the rate
+    // limit, the hotel's cap and the platform-wide cap atomically, counting other calls still in flight.
     const estimate = worstCaseMicros(agent.model_id, request, agent.max_output_tokens);
-    if (spent + estimate > budgetMicros || !(await platformAllows(supabase, estimate, platformMicros))) {
-      if (round === 0) throw E.budget();
-      budgetStop = true; break;
+    const reservation = await reserveUsage(supabase, {
+      kind: "hotel", organization_id: orgId, user_id: userId, agent_id: agent.id, model: agent.model_id,
+      max_cost_usd_micros: estimate, cap_usd_micros: budgetMicros, platform_cap_usd_micros: platformMicros,
+    }, signingSecret);
+    if (!reservation.ok) {
+      if (round === 0) {
+        if (reservation.reason === "budget") throw E.budget();
+        if (reservation.reason === "rate_limit") throw new HttpError(429, "rate_limited", "Too many AI requests. Please wait a few minutes and try again.");
+        throw new HttpError(503, "ai_not_configured", "AI usage could not be recorded, so no AI request was sent. Please try again later.");
+      }
+      if (reservation.reason === "budget") budgetStop = true;
+      else { usageUnrecorded = true; reply = reply || "I stopped because AI usage could not be recorded."; }
+      break;
     }
     const resp = await callClaude(ai, request, requestId);
 
     const cost = costMicroUsd(agent.model_id, resp.usage);
     const inTok = resp.usage.input_tokens + (resp.usage.cache_creation_input_tokens ?? 0) + (resp.usage.cache_read_input_tokens ?? 0);
-    spent += cost;
     total.input_tokens += inTok; total.output_tokens += resp.usage.output_tokens; total.cost_usd_micros += cost;
-    const rec = await supabase.rpc("record_ai_usage_signed", signUsage({ kind: "hotel", organization_id: orgId, user_id: userId, agent_id: agent.id, model: agent.model_id, input_tokens: inTok, output_tokens: resp.usage.output_tokens, cost_usd_micros: cost }, signingSecret));
-    if (rec.error) {
-      // Fail closed: spend that cannot be recorded must not continue the tool loop.
-      console.error(`[${requestId}] record_ai_usage_signed failed: ${rec.error.code ?? ""}`);
+    if (!(await settleUsage(supabase, { reservation_id: reservation.id, user_id: userId, input_tokens: inTok, output_tokens: resp.usage.output_tokens, cost_usd_micros: cost }, signingSecret))) {
+      // The reservation keeps its worst case, so spend is over-counted rather than lost; still stop the tool loop.
       usageUnrecorded = true;
     }
 

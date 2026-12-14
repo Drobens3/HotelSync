@@ -44,7 +44,7 @@ erDiagram
 | `folio_entries` | Append-only ledger (UPDATE/DELETE/TRUNCATE raise `folio_entries is append-only`; clients have no write privilege). `amount_minor` is a signed bigint, `balance = sum(amount_minor)`, positive = guest owes: charge > 0, payment < 0, refund > 0, adjustment +/-. `entry_type` charge/payment/adjustment/refund, `category`, `description`, payment `method` (cash/card_external/bank_transfer/other), `reference`, `reason`, `idempotency_key` (unique per property), `posted_by`, `seq` (posting order). CHECK `folio_entries_no_card_number` rejects any run of 13+ digits in description/reference/reason. No card number, CVV or card data is stored anywhere. |
 | `reservation_history` | Append-only; one row per workflow step (created, room_assigned, checked_in, checked_out, cancelled, no_show) with from/to status, details and actor. |
 | `housekeeping_tasks` | room, `task_type` clean/inspect/turndown, `status` open/in_progress/done, `assigned_to`, `notes`, created/started/completed. At most one unfinished task per room and type. Contains no guest data. |
-| `ai_usage` | USD-micros ledger for AI budget checks: `agent_kind` hotel (organization required) or dev (organization null), `agent_id`, `model`, tokens, `cost_usd_micros`. Rows are inserted only through `public.record_ai_usage_signed`, which needs a server HMAC signature (ADR-016), or by the definer `private.record_ai_usage`, which clients cannot execute. `nonce` is unique, which blocks replay. |
+| `ai_usage` | USD-micros ledger for AI budget checks: `agent_kind` hotel (organization required) or dev (organization null), `agent_id`, `model`, tokens, `cost_usd_micros`. Rows are written only through `public.reserve_ai_usage` / `public.settle_ai_usage`, which needs a server HMAC signature (ADR-016), or by the definer `private.record_ai_usage`, which clients cannot execute. `nonce` is unique, which blocks replay. |
 | `audit_logs` | append-only (update/delete/truncate trigger raises). `organization_id` null for platform events. `actor_id` has no FK so the log survives user deletion. |
 
 Tenant integrity: every child has composite FKs `(property_id, organization_id)` -> `properties(id, organization_id)`; room type, room and guest references are `(id, property_id)` composite FKs. A forged `organization_id` or a cross-property reference is rejected by the database, not only by RLS.
@@ -134,18 +134,24 @@ Idempotency: a repeated key with the same folio, type and amount returns the ori
 `authentication required` - `property not found` - `reservation not found` - `room not found` - `room type not found` - `guest not found` - `folio not found` - `task not found` - `insufficient privileges` - `check-out must be after check-in` - `stays are limited to 60 nights` - `check-in date is in the past` - `check-in date is too far in the future` - `invalid number of guests` - `invalid reservation source` - `provide either guest details or a guest id` - `guest first and last name are required (1-80 characters)` - `invalid guest email` - `invalid guest phone` - `invalid guest details` - `party exceeds room type capacity` - `no availability for the selected room type and dates` - `room is not available for the selected dates` - `room is out of service` - `room is occupied` - `room is not clean` - `room does not belong to the selected room type` / `...to the reserved room type` - `a reason of 3-200 characters is required` - `text fields must not contain card numbers` - `reservation cannot be cancelled in its current status` - `reservation cannot be changed in its current status` - `reservation cannot be marked as no-show in its current status` - `arrival date has not been reached` - `only confirmed reservations can be checked in` - `check-in is only allowed on the arrival date` - `the stay has already ended` - `a room must be assigned before check-in` - `only checked-in reservations can be checked out` - `folio balance must be zero before check-out` - `folio is closed` - `amount must be between 1 and 100000000 minor units` - `invalid charge category` - `invalid payment method` - `payment exceeds the folio balance` - `refund exceeds the amount paid` - `description must be 1-200 characters` - `reference is too long` - `invalid idempotency key` - `idempotency key was already used for a different posting` - `invalid room status` - `room is occupied; use check-out` - `invalid reason` - `invalid task type` - `invalid notes` - `assignee is not eligible` - `an open task of this type already exists for the room` - `task cannot be started in its current status` - `task is already completed` - `invalid agent kind` - `organization is required for hotel agents`.
 
 ### AI usage recording
-`public.record_ai_usage_signed(p_payload text, p_signature text) returns uuid` (migration `20261219000001`, ADR-016). The Netlify Functions sign the payload with HMAC-SHA256 using `AI_USAGE_SIGNING_SECRET`; the database checks it against the Vault secret `ai_usage_signing_secret`. A record is accepted only when:
-- the signature matches;
+Reserve-then-settle (migration `20261219000001`, ADR-016). The Netlify Functions sign each payload with HMAC-SHA256 using `AI_USAGE_SIGNING_SECRET`; the database checks it against the Vault secret `ai_usage_signing_secret`.
+
+`public.reserve_ai_usage(p_payload text, p_signature text) returns uuid` runs **before** every Claude call. Under an advisory lock per agent kind it accepts the payload only when:
+- the signature matches and the operation is `reserve`;
 - `user_id` equals `auth.uid()`;
-- it was issued less than 5 minutes ago;
-- the nonce is unused;
-- it is within the per-call bounds (hotel: at most 200k input / 4096 output tokens and 0.50 USD; dev: at most 5 USD);
+- it was issued less than 5 minutes ago and the nonce is unused;
+- the worst-case cost is within the per-call bound (hotel 0.50 USD, dev 5 USD);
 - the caller is a member of the organization (super_admin for dev);
-- the caller has made at most 60 hotel records in the last 10 minutes.
+- the caller has fewer than 60 rows of that kind in the last 10 minutes;
+- spend today (open reservations included) plus the worst case stays within the signed caps: the organization cap and the platform-wide hotel cap, or the dev cap.
 
-Errors: `usage signing is not configured`, `invalid usage signature`, `usage record belongs to another user`, `usage record expired`, `usage record already used`, `invalid usage record`, `usage rate limit reached`.
+It inserts an open row (`settled = false`) holding the worst case.
 
-`public.hotel_platform_budget_allows(p_needed_micros, p_cap_micros) returns boolean` tells a member only whether total hotel-agent spend today across **all** organizations, plus the amount needed, stays within the cap. The unsigned `record_ai_usage` and `record_dev_ai_usage` were dropped. Tests: `15_signed_ai_usage.sql`.
+`public.settle_ai_usage(p_payload text, p_signature text) returns uuid` runs after the call. It replaces the worst case with the real tokens and cost. It works once, and only on the caller's own open reservation (per-call bounds: hotel at most 200k input / 4096 output tokens, dev 1M / 32k). A reservation that is never settled keeps its worst case.
+
+Errors: `usage signing is not configured`, `invalid usage signature`, `usage record belongs to another user`, `usage record expired`, `usage record already used`, `invalid usage record`, `usage rate limit reached` (P0001), `daily AI budget reached` (53400), `reservation not found or already settled`.
+
+The unsigned `record_ai_usage`, `record_dev_ai_usage` and `hotel_platform_budget_allows` were dropped. Tests: `15_signed_ai_usage.sql`.
 
 ## Agent tables (Phases 5–6)
 
@@ -154,7 +160,7 @@ Errors: `usage signing is not configured`, `invalid usage signature`, `usage rec
 | `20261217000001_hotel_agents.sql` | `hotel_agent_conversations`, `hotel_agent_messages`, `hotel_agent_proposals` | RLS on all three. Clients have **SELECT only**: conversations and messages to their creator, or to owners and managers of the organization; proposals to members who created them, owners and managers, or members whose role may approve that tool. Writes go only through `security invoker` wrappers over `private.*_impl` definer functions (`search_path=''`): `create_hotel_agent_conversation`, `add_hotel_agent_message`, `record_hotel_agent_tool_call` (audit), `create_hotel_proposal` (the server computes the args hash), `approve_hotel_proposal` (checks role, status, expiry and hash, then consumes atomically: single use), `reject_hotel_proposal`, `expire_hotel_proposal`, `mark_hotel_proposal_result`. Tool roles and approver roles are fixed in SQL (`private.hotel_tool_roles`, `private.hotel_tool_approvers`), so a changed JSON file cannot widen them. Tests: `supabase/tests/31_hotel_agents.sql`. |
 | `20261216000001_dev_agent_console.sql` | `dev_agent_conversations`, `dev_agent_messages`, `dev_change_proposals` | super_admin only (checked in `profiles`); no client INSERT/UPDATE; hash-bound, single-use, expiring approval. Details: [AGENT_CONSOLE.md](AGENT_CONSOLE.md). Tests: `supabase/tests/21_dev_console.sql`. |
 
-AI spend is written only through `public.record_ai_usage_signed` (server-signed, ADR-016) and read with `ai_spend_today`.
+AI spend is written only through `public.reserve_ai_usage` and `public.settle_ai_usage` (server-signed, ADR-016) and read with `ai_spend_today`.
 
 ## Manual super admin promotion
 `supabase/manual/promote-super-admin.sql` (see `supabase/manual/README.md`). `supabase/seed.sql` creates no data.

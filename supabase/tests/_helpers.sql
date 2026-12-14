@@ -103,14 +103,30 @@ end $$;
 create function t.sign(p_payload text, p_secret text default 'test-signing-secret-0123456789abcdef-sql') returns text language sql as $$
   select encode(extensions.hmac(convert_to(p_payload, 'UTF8'), convert_to(p_secret, 'UTF8'), 'sha256'), 'hex');
 $$;
-create function t.usage_payload(p_kind text, p_org uuid, p_agent text, p_model text, p_in int, p_out int, p_cost bigint,
-  p_issued timestamptz default now(), p_user uuid default null, p_nonce uuid default gen_random_uuid()) returns text language sql as $$
-  select jsonb_build_object('v', 1, 'kind', p_kind, 'organization_id', p_org, 'user_id', coalesce(p_user, auth.uid()),
-    'agent_id', p_agent, 'model', p_model, 'input_tokens', p_in, 'output_tokens', p_out, 'cost_usd_micros', p_cost,
+create function t.reserve_payload(p_kind text, p_org uuid, p_agent text, p_model text, p_max bigint,
+  p_cap bigint default 100000000, p_platform bigint default -1, p_issued timestamptz default now(),
+  p_user uuid default null, p_nonce uuid default gen_random_uuid()) returns text language sql as $$
+  select jsonb_build_object('v', 1, 'op', 'reserve', 'kind', p_kind, 'organization_id', p_org,
+    'user_id', coalesce(p_user, auth.uid()), 'agent_id', p_agent, 'model', p_model, 'max_cost_usd_micros', p_max,
+    'cap_usd_micros', p_cap,
+    'platform_cap_usd_micros', case when p_platform >= 0 then p_platform when p_kind = 'hotel' then 100000000 end,
     'nonce', p_nonce, 'issued_at_ms', (extract(epoch from p_issued) * 1000)::bigint)::text;
 $$;
+create function t.settle_payload(p_res uuid, p_in int, p_out int, p_cost bigint,
+  p_issued timestamptz default now(), p_user uuid default null) returns text language sql as $$
+  select jsonb_build_object('v', 1, 'op', 'settle', 'reservation_id', p_res, 'user_id', coalesce(p_user, auth.uid()),
+    'input_tokens', p_in, 'output_tokens', p_out, 'cost_usd_micros', p_cost, 'nonce', gen_random_uuid(),
+    'issued_at_ms', (extract(epoch from p_issued) * 1000)::bigint)::text;
+$$;
+create function t.reserve(p_payload text) returns uuid language sql as $$
+  select public.reserve_ai_usage(p_payload, t.sign(p_payload));
+$$;
+create function t.settle(p_payload text) returns uuid language sql as $$
+  select public.settle_ai_usage(p_payload, t.sign(p_payload));
+$$;
+-- Reserve exactly the cost, then settle it: one complete signed usage record.
 create function t.record_usage(p_kind text, p_org uuid, p_agent text, p_model text, p_in int, p_out int, p_cost bigint) returns uuid language plpgsql as $$
-declare v text := t.usage_payload(p_kind, p_org, p_agent, p_model, p_in, p_out, p_cost);
+declare v_res uuid := t.reserve(t.reserve_payload(p_kind, p_org, p_agent, p_model, p_cost));
 begin
-  return public.record_ai_usage_signed(v, t.sign(v));
+  return t.settle(t.settle_payload(v_res, p_in, p_out, p_cost));
 end $$;

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Brand, LinkButton } from "../components/ui";
-import LandingFeatures from "../components/marketing/LandingFeatures";
+import LandingFeatures from "../components/LandingFeatures";
 import { useAuth } from "../lib/auth";
 
 
