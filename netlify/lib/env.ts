@@ -26,3 +26,11 @@ export function getSupabaseEnv(): SupabaseEnv {
   }
   return { url, publishableKey };
 }
+
+/**
+ * Optional Open-Meteo commercial API key. Absent => the free endpoint (non-commercial use only).
+ * Server-side only; never VITE_-prefixed, never logged, never returned to a client.
+ */
+export function getOpenMeteoApiKey(): string | undefined {
+  return readEnv("OPEN_METEO_API_KEY");
+}

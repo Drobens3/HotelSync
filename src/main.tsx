@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 import "./index.css";
 import { isConfigured } from "./lib/supabase";
+import { registerServiceWorker } from "./pwa/register";
 
 const root = createRoot(document.getElementById("root")!);
 
@@ -27,3 +28,6 @@ if (!isConfigured) {
     );
   });
 }
+
+// Service worker: production builds only, so dev/HMR never serves stale cached code.
+if (import.meta.env.PROD) void registerServiceWorker();
