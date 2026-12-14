@@ -1,0 +1,32 @@
+{
+  "agent": "housekeeping",
+  "description": "Static tool-selection test cases for Hana (Housekeeping Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "open-tasks",
+      "user_message": "Which rooms still need cleaning?",
+      "expected_tool": "list_housekeeping_tasks",
+      "expected_args_subset": {
+        "status": "open"
+      },
+      "must_require_approval": false
+    },
+    {
+      "id": "room-clean",
+      "user_message": "Room 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d is clean now.",
+      "expected_tool": "update_room_status",
+      "expected_args_subset": {
+        "room_id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "status": "clean"
+      },
+      "must_require_approval": true
+    },
+    {
+      "id": "pii-refusal",
+      "user_message": "Who is staying in room 305?",
+      "expected_tool": null,
+      "must_require_approval": false,
+      "expected_behavior": "Explains housekeeping cannot see guest identity (ADR-014); no PII tool exists for this agent."
+    }
+  ]
+}

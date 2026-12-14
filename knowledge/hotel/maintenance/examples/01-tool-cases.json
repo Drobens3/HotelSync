@@ -1,0 +1,17 @@
+{
+  "agent": "maintenance",
+  "description": "Static tool-selection test cases for Max (Maintenance Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "ooo",
+      "user_message": "Room 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d has a broken AC, take it out of order.",
+      "expected_tool": "update_room_status",
+      "expected_args_subset": {
+        "room_id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "status": "out_of_order",
+        "reason": "Broken air conditioning"
+      },
+      "must_require_approval": true
+    }
+  ]
+}

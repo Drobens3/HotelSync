@@ -1,0 +1,15 @@
+{
+  "agent": "staff-management",
+  "description": "Static tool-selection test cases for Sam (Staff Management Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "tasks",
+      "user_message": "How many cleaning tasks are open today?",
+      "expected_tool": "list_housekeeping_tasks",
+      "expected_args_subset": {
+        "status": "open"
+      },
+      "must_require_approval": false
+    }
+  ]
+}

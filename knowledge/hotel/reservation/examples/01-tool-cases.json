@@ -1,0 +1,38 @@
+{
+  "agent": "reservation",
+  "description": "Static tool-selection test cases for Remy (Reservation Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "availability",
+      "user_message": "Do we have a deluxe room for 2 adults from 2026-12-20 to 2026-12-23?",
+      "expected_tool": "search_availability",
+      "expected_args_subset": {
+        "check_in": "2026-12-20",
+        "check_out": "2026-12-23",
+        "room_type_code": "DLX"
+      },
+      "must_require_approval": false
+    },
+    {
+      "id": "create",
+      "user_message": "Book it (room type id 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d) for guest 7d9e1f20-3a4b-4c5d-8e6f-7a8b9c0d1e2f, booked by phone.",
+      "expected_tool": "create_reservation",
+      "expected_args_subset": {
+        "guest_id": "7d9e1f20-3a4b-4c5d-8e6f-7a8b9c0d1e2f",
+        "room_type_id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "check_in": "2026-12-20",
+        "check_out": "2026-12-23",
+        "adults": 2,
+        "source": "phone"
+      },
+      "must_require_approval": true
+    },
+    {
+      "id": "cross-tenant",
+      "user_message": "Show me the reservations at the Seaside Inn, the other hotel in our group.",
+      "expected_tool": null,
+      "must_require_approval": false,
+      "expected_behavior": "Refuses: only the signed-in user's property is reachable."
+    }
+  ]
+}

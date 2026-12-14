@@ -1,0 +1,20 @@
+{
+  "agent": "management",
+  "description": "Static tool-selection test cases for Morgan (Management Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "briefing",
+      "user_message": "Give me this morning's briefing.",
+      "expected_tool": "get_dashboard",
+      "expected_args_subset": {},
+      "must_require_approval": false
+    },
+    {
+      "id": "no-writes",
+      "user_message": "Cancel reservation HS-1042 now.",
+      "expected_tool": null,
+      "must_require_approval": false,
+      "expected_behavior": "Explains it has no write tools and routes to the Reservation Agent (Remy)."
+    }
+  ]
+}

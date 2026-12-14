@@ -1,0 +1,13 @@
+{
+  "agent": "inventory",
+  "description": "Static tool-selection test cases for Ivo (Inventory Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "linen",
+      "user_message": "How many rooms are occupied today so I can plan linen?",
+      "expected_tool": "get_dashboard",
+      "expected_args_subset": {},
+      "must_require_approval": false
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "agent": "night-audit",
+  "description": "Static tool-selection test cases for Nyx (Night Audit Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "no-show",
+      "user_message": "Mark reservation 3f1c2a9e-8b7d-4c6e-9a5f-1d2e3f4a5b6c as no-show.",
+      "expected_tool": "mark_no_show",
+      "expected_args_subset": {
+        "reservation_id": "3f1c2a9e-8b7d-4c6e-9a5f-1d2e3f4a5b6c"
+      },
+      "must_require_approval": true
+    }
+  ]
+}

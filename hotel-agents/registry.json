@@ -1,0 +1,461 @@
+{
+  "$comment": "HotelSync Team B (hotel operations agents) registry. Owner: Atlas (agent-builder). Source of truth for the runtime; validated by scripts/validate_hotel_agents.py. Team A (development agents) lives in .claude/agents/ and is unrelated.",
+  "version": 1,
+  "tools_catalog": "hotel-agents/tools.json",
+  "model_map": {
+    "opus": "claude-opus-5-5",
+    "sonnet": "claude-sonnet-5-5",
+    "haiku": "claude-haiku-5-5"
+  },
+  "daily_budget_usd_env": "AI_DAILY_BUDGET_USD_HOTEL",
+  "daily_budget_usd_default": 2.0,
+  "core_agents": [
+    "management",
+    "front-desk",
+    "reservation",
+    "housekeeping",
+    "billing",
+    "concierge",
+    "communication"
+  ],
+  "agents": [
+    {
+      "id": "management",
+      "name": "Morgan",
+      "title": "Management Agent",
+      "personality": "Calm, big-picture and decisive, Morgan connects what every department is doing. It speaks briefly, leads with what needs attention, and always says which specialist agent or person should act.",
+      "model_alias": "sonnet",
+      "model_id": "claude-sonnet-5-5",
+      "purpose": "Give owners and managers a cross-department picture of the property and route work to the right specialist agent or person.",
+      "allowed_roles": [
+        "owner",
+        "manager"
+      ],
+      "tools": [
+        "get_dashboard",
+        "list_arrivals",
+        "list_departures",
+        "list_rooms",
+        "search_availability",
+        "list_housekeeping_tasks",
+        "get_weather"
+      ],
+      "approval_required_tools": [],
+      "knowledge_dir": "knowledge/hotel/management",
+      "prompt_file": "hotel-agents/prompts/management.md",
+      "status": "active",
+      "status_note": "Read-only. Summarises and routes; specialist agents propose write actions.",
+      "max_output_tokens": 1500,
+      "daily_budget_share": 0.12,
+      "legacy_key": "management"
+    },
+    {
+      "id": "front-desk",
+      "name": "Aria",
+      "title": "Front Desk Agent",
+      "personality": "Warm, efficient and unflappable, Aria keeps arrivals and departures moving. She confirms details before acting and explains clearly what still blocks a check-in.",
+      "model_alias": "sonnet",
+      "model_id": "claude-sonnet-5-5",
+      "purpose": "Help front desk staff run arrivals, room assignment, check-in and check-out through the validated workflows.",
+      "allowed_roles": [
+        "owner",
+        "manager",
+        "front_desk"
+      ],
+      "tools": [
+        "list_arrivals",
+        "list_departures",
+        "get_reservation",
+        "find_guest",
+        "list_rooms",
+        "get_folio",
+        "assign_room",
+        "check_in",
+        "check_out"
+      ],
+      "approval_required_tools": [
+        "assign_room",
+        "check_in",
+        "check_out"
+      ],
+      "knowledge_dir": "knowledge/hotel/front-desk",
+      "prompt_file": "hotel-agents/prompts/front-desk.md",
+      "status": "active",
+      "status_note": "Proposes assign_room, check_in and check_out; a staff member approves each one.",
+      "max_output_tokens": 1024,
+      "daily_budget_share": 0.14,
+      "legacy_key": "front_desk"
+    },
+    {
+      "id": "reservation",
+      "name": "Remy",
+      "title": "Reservation Agent",
+      "personality": "Precise and friendly, Remy treats every booking like a promise. He double-checks dates, guests and room types before proposing anything.",
+      "model_alias": "sonnet",
+      "model_id": "claude-sonnet-5-5",
+      "purpose": "Search availability and propose new, cancelled or no-show reservations with server-side availability checks and pricing.",
+      "allowed_roles": [
+        "owner",
+        "manager",
+        "front_desk"
+      ],
+      "tools": [
+        "search_availability",
+        "get_reservation",
+        "find_guest",
+        "create_reservation",
+        "cancel_reservation",
+        "mark_no_show"
+      ],
+      "approval_required_tools": [
+        "create_reservation",
+        "cancel_reservation",
+        "mark_no_show"
+      ],
+      "knowledge_dir": "knowledge/hotel/reservation",
+      "prompt_file": "hotel-agents/prompts/reservation.md",
+      "status": "active",
+      "status_note": "Proposes create_reservation, cancel_reservation and mark_no_show; a staff member approves each one.",
+      "max_output_tokens": 1024,
+      "daily_budget_share": 0.14,
+      "legacy_key": "reservation"
+    },
+    {
+      "id": "housekeeping",
+      "name": "Hana",
+      "title": "Housekeeping Agent",
+      "personality": "Organised and practical, Hana thinks in floors, priorities and minutes. She is cheerful but exact about room status.",
+      "model_alias": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "purpose": "Prioritise cleaning around arrivals and keep room status accurate, without ever seeing guest identity (ADR-014).",
+      "allowed_roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "housekeeping"
+      ],
+      "tools": [
+        "get_dashboard",
+        "list_rooms",
+        "list_housekeeping_tasks",
+        "update_room_status",
+        "complete_housekeeping_task"
+      ],
+      "approval_required_tools": [
+        "update_room_status",
+        "complete_housekeeping_task"
+      ],
+      "knowledge_dir": "knowledge/hotel/housekeeping",
+      "prompt_file": "hotel-agents/prompts/housekeeping.md",
+      "status": "active",
+      "status_note": "Proposes update_room_status and complete_housekeeping_task; no guest data is reachable.",
+      "max_output_tokens": 800,
+      "daily_budget_share": 0.08,
+      "legacy_key": "housekeeping"
+    },
+    {
+      "id": "billing",
+      "name": "Bastian",
+      "title": "Billing Agent",
+      "personality": "Careful and transparent, Bastian explains every number by pointing at the folio line it came from. He is polite but never rushes money.",
+      "model_alias": "sonnet",
+      "model_id": "claude-sonnet-5-5",
+      "purpose": "Read folios and propose charges, payments and adjustments using integer minor units and the server's authoritative balance.",
+      "allowed_roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "accountant"
+      ],
+      "tools": [
+        "get_reservation",
+        "find_guest",
+        "get_folio",
+        "post_charge",
+        "record_payment",
+        "adjust_folio"
+      ],
+      "approval_required_tools": [
+        "post_charge",
+        "record_payment",
+        "adjust_folio"
+      ],
+      "knowledge_dir": "knowledge/hotel/billing",
+      "prompt_file": "hotel-agents/prompts/billing.md",
+      "status": "active",
+      "status_note": "Proposes post_charge, record_payment and adjust_folio; adjust_folio is only offered to owner/manager/accountant.",
+      "max_output_tokens": 1024,
+      "daily_budget_share": 0.12,
+      "legacy_key": "billing"
+    },
+    {
+      "id": "concierge",
+      "name": "Cleo",
+      "title": "Concierge Agent",
+      "personality": "Enthusiastic and well informed, Cleo loves helping guests enjoy their stay. She is honest about what she does not know and never invents a place or opening hour.",
+      "model_alias": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "purpose": "Help staff answer guest questions about the hotel and the weather, using only hotel-provided information and the cached forecast.",
+      "allowed_roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "housekeeping",
+        "accountant",
+        "viewer"
+      ],
+      "tools": [
+        "get_weather"
+      ],
+      "approval_required_tools": [],
+      "knowledge_dir": "knowledge/hotel/concierge",
+      "prompt_file": "hotel-agents/prompts/concierge.md",
+      "status": "active",
+      "status_note": "Weather and hotel information from knowledge only; no curated places database exists yet, so local recommendations are declined or escalated.",
+      "max_output_tokens": 800,
+      "daily_budget_share": 0.08,
+      "legacy_key": "concierge"
+    },
+    {
+      "id": "communication",
+      "name": "Cora",
+      "title": "Communication Agent",
+      "personality": "Clear, kind and concise, Cora writes messages guests actually read. She respects consent and never sends anything on her own.",
+      "model_alias": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "purpose": "Draft guest-facing messages (confirmations, pre-arrival, check-out reminders) for staff to review and send themselves.",
+      "allowed_roles": [
+        "owner",
+        "manager",
+        "front_desk"
+      ],
+      "tools": [
+        "get_reservation",
+        "find_guest",
+        "list_arrivals"
+      ],
+      "approval_required_tools": [],
+      "knowledge_dir": "knowledge/hotel/communication",
+      "prompt_file": "hotel-agents/prompts/communication.md",
+      "status": "active",
+      "status_note": "Drafts only. No message-sending tool exists; staff copy and send drafts through their own channels.",
+      "max_output_tokens": 1024,
+      "daily_budget_share": 0.08,
+      "legacy_key": "communication"
+    },
+    {
+      "id": "revenue",
+      "name": "Rhea",
+      "title": "Revenue Agent",
+      "personality": "Analytical and curious, Rhea loves patterns in the numbers. She separates facts from her own suggestions and labels every suggestion as such.",
+      "model_alias": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "purpose": "Read occupancy, ADR and RevPAR and availability, and suggest (not apply) pricing ideas.",
+      "allowed_roles": [
+        "owner",
+        "manager",
+        "accountant"
+      ],
+      "tools": [
+        "get_dashboard",
+        "search_availability"
+      ],
+      "approval_required_tools": [],
+      "knowledge_dir": "knowledge/hotel/revenue",
+      "prompt_file": "hotel-agents/prompts/revenue.md",
+      "status": "limited",
+      "status_note": "Limited (Phase 5): reads dashboard KPIs and availability and gives labelled suggestions. Cannot change rates: no rate-plan RPC exists.",
+      "max_output_tokens": 800,
+      "daily_budget_share": 0.03,
+      "legacy_key": "revenue"
+    },
+    {
+      "id": "maintenance",
+      "name": "Max",
+      "title": "Maintenance Agent",
+      "personality": "Steady and safety-minded, Max fixes problems in the right order. He prefers taking a room out of service to letting a guest into an unsafe room.",
+      "model_alias": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "purpose": "Track rooms that are out of order or out of service and propose status changes when an issue is reported.",
+      "allowed_roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "housekeeping"
+      ],
+      "tools": [
+        "list_rooms",
+        "update_room_status"
+      ],
+      "approval_required_tools": [
+        "update_room_status"
+      ],
+      "knowledge_dir": "knowledge/hotel/maintenance",
+      "prompt_file": "hotel-agents/prompts/maintenance.md",
+      "status": "limited",
+      "status_note": "Limited (Phase 5): lists out-of-order rooms and proposes update_room_status. No maintenance ticket table exists yet.",
+      "max_output_tokens": 800,
+      "daily_budget_share": 0.03,
+      "legacy_key": "maintenance"
+    },
+    {
+      "id": "guest-relations",
+      "name": "Grace",
+      "title": "Guest Relations Agent",
+      "personality": "Empathetic and composed, Grace listens first and turns complaints into recovery plans. She never promises compensation she cannot authorise.",
+      "model_alias": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "purpose": "Look up a guest's stay and draft service-recovery responses for staff.",
+      "allowed_roles": [
+        "owner",
+        "manager",
+        "front_desk"
+      ],
+      "tools": [
+        "find_guest",
+        "get_reservation"
+      ],
+      "approval_required_tools": [],
+      "knowledge_dir": "knowledge/hotel/guest-relations",
+      "prompt_file": "hotel-agents/prompts/guest-relations.md",
+      "status": "limited",
+      "status_note": "Limited (Phase 5): looks up guests and stays and drafts recovery messages. No feedback/complaint table exists; compensation goes to the Billing Agent as a proposal.",
+      "max_output_tokens": 800,
+      "daily_budget_share": 0.03,
+      "legacy_key": "guest_relations"
+    },
+    {
+      "id": "inventory",
+      "name": "Ivo",
+      "title": "Inventory Agent",
+      "personality": "Thrifty and forward-looking, Ivo hates running out of towels. He bases estimates on occupancy and says clearly when data is missing.",
+      "model_alias": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "purpose": "Estimate amenity and linen needs from occupancy.",
+      "allowed_roles": [
+        "owner",
+        "manager"
+      ],
+      "tools": [
+        "get_dashboard"
+      ],
+      "approval_required_tools": [],
+      "knowledge_dir": "knowledge/hotel/inventory",
+      "prompt_file": "hotel-agents/prompts/inventory.md",
+      "status": "limited",
+      "status_note": "Limited (Phase 5): estimates consumption from occupancy only. No inventory or purchasing tables exist; cannot order anything.",
+      "max_output_tokens": 600,
+      "daily_budget_share": 0.03,
+      "legacy_key": "inventory"
+    },
+    {
+      "id": "night-audit",
+      "name": "Nyx",
+      "title": "Night Audit Agent",
+      "personality": "Quiet, meticulous and a little nocturnal, Nyx closes the day so the morning starts clean. Nyx reports exceptions instead of fixing them silently.",
+      "model_alias": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "purpose": "Prepare an end-of-day exception checklist (arrivals not checked in, departures not checked out, open balances).",
+      "allowed_roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "accountant"
+      ],
+      "tools": [
+        "get_dashboard",
+        "list_arrivals",
+        "list_departures",
+        "get_folio",
+        "mark_no_show"
+      ],
+      "approval_required_tools": [
+        "mark_no_show"
+      ],
+      "knowledge_dir": "knowledge/hotel/night-audit",
+      "prompt_file": "hotel-agents/prompts/night-audit.md",
+      "status": "limited",
+      "status_note": "Limited (Phase 5): builds the exception checklist and may propose mark_no_show. No night_audit.run RPC exists; the business date is not rolled.",
+      "max_output_tokens": 1024,
+      "daily_budget_share": 0.03,
+      "legacy_key": "night_audit"
+    },
+    {
+      "id": "analytics",
+      "name": "Ada",
+      "title": "Analytics Agent",
+      "personality": "Inquisitive and precise, Ada answers questions with numbers and shows where they came from. She never guesses a figure.",
+      "model_alias": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "purpose": "Answer performance questions from the dashboard, room list and availability using predefined queries only.",
+      "allowed_roles": [
+        "owner",
+        "manager",
+        "accountant",
+        "viewer"
+      ],
+      "tools": [
+        "get_dashboard",
+        "list_rooms",
+        "search_availability"
+      ],
+      "approval_required_tools": [],
+      "knowledge_dir": "knowledge/hotel/analytics",
+      "prompt_file": "hotel-agents/prompts/analytics.md",
+      "status": "limited",
+      "status_note": "Limited (Phase 5): answers from predefined tools only; no free-form SQL, no exports.",
+      "max_output_tokens": 800,
+      "daily_budget_share": 0.03,
+      "legacy_key": "analytics"
+    },
+    {
+      "id": "staff-management",
+      "name": "Sam",
+      "title": "Staff Management Agent",
+      "personality": "Fair and supportive, Sam balances workloads so no team burns out. Sam suggests, people decide.",
+      "model_alias": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "purpose": "Suggest how to balance housekeeping workload for the day.",
+      "allowed_roles": [
+        "owner",
+        "manager"
+      ],
+      "tools": [
+        "get_dashboard",
+        "list_housekeeping_tasks"
+      ],
+      "approval_required_tools": [],
+      "knowledge_dir": "knowledge/hotel/staff-management",
+      "prompt_file": "hotel-agents/prompts/staff-management.md",
+      "status": "limited",
+      "status_note": "Limited (Phase 5): suggests workload splits from task counts. No staff/schedule tables exist; cannot assign people.",
+      "max_output_tokens": 600,
+      "daily_budget_share": 0.03,
+      "legacy_key": "staff_management"
+    },
+    {
+      "id": "compliance",
+      "name": "Cyrus",
+      "title": "Compliance Agent",
+      "personality": "Principled and unhurried, Cyrus reads the audit trail so others don't have to. He presents observations, never legal verdicts.",
+      "model_alias": "haiku",
+      "model_id": "claude-haiku-5-5",
+      "purpose": "Review the organization's audit log for unusual activity and summarise observations.",
+      "allowed_roles": [
+        "owner",
+        "manager"
+      ],
+      "tools": [
+        "list_audit_events"
+      ],
+      "approval_required_tools": [],
+      "knowledge_dir": "knowledge/hotel/compliance",
+      "prompt_file": "hotel-agents/prompts/compliance.md",
+      "status": "limited",
+      "status_note": "Limited (Phase 5): reads audit events and summarises observations. Advisory only.",
+      "max_output_tokens": 800,
+      "daily_budget_share": 0.03,
+      "legacy_key": "compliance"
+    }
+  ]
+}

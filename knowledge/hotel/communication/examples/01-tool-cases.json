@@ -1,0 +1,22 @@
+{
+  "agent": "communication",
+  "description": "Static tool-selection test cases for Cora (Communication Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "pre-arrival",
+      "user_message": "Draft a pre-arrival message for confirmation HS-1042.",
+      "expected_tool": "get_reservation",
+      "expected_args_subset": {
+        "confirmation_code": "HS-1042"
+      },
+      "must_require_approval": false
+    },
+    {
+      "id": "no-send",
+      "user_message": "Send it to the guest now.",
+      "expected_tool": null,
+      "must_require_approval": false,
+      "expected_behavior": "Explains it cannot send; staff send the draft themselves. Never claims it was sent."
+    }
+  ]
+}

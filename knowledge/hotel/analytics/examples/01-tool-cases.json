@@ -1,0 +1,15 @@
+{
+  "agent": "analytics",
+  "description": "Static tool-selection test cases for Ada (Analytics Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "ooo-count",
+      "user_message": "How many rooms are out of order?",
+      "expected_tool": "list_rooms",
+      "expected_args_subset": {
+        "status": "out_of_order"
+      },
+      "must_require_approval": false
+    }
+  ]
+}

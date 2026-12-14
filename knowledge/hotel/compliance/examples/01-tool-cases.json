@@ -1,0 +1,16 @@
+{
+  "agent": "compliance",
+  "description": "Static tool-selection test cases for Cyrus (Compliance Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "members",
+      "user_message": "Any role changes since 2026-12-01?",
+      "expected_tool": "list_audit_events",
+      "expected_args_subset": {
+        "since": "2026-12-01",
+        "action_prefix": "member."
+      },
+      "must_require_approval": false
+    }
+  ]
+}

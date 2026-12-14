@@ -17,8 +17,12 @@ insert into public.reservations (id, organization_id, property_id, confirmation_
 select t.as_user(t.u(2));
 select t.throws('front_desk cannot update total_minor', $$update public.reservations set total_minor = 0 where id = t.u(130)$$, 'permission denied%');
 select t.throws('front_desk cannot update currency', $$update public.reservations set currency = 'JPY' where id = t.u(130)$$, 'permission denied%');
-select t.run($$update public.reservations set adults = 2 where id = t.u(130)$$);
-select t.q_eq('other columns remain updatable', $$select adults::text from public.reservations where id = t.u(130)$$, '2');
+select t.throws('front_desk cannot update any reservation column (workflow RPCs only)', $$update public.reservations set adults = 2 where id = t.u(130)$$, 'permission denied%');
+select t.throws('front_desk cannot insert reservations directly (create_reservation computes the price)',
+  $$insert into public.reservations (organization_id, property_id, confirmation_code, guest_id, room_type_id, check_in, check_out, total_minor, currency)
+    values (t.u(100), t.u(101), 'FX-0004', t.u(120), t.u(110), '2027-07-01', '2027-07-02', 100, 'USD')$$, 'permission denied%');
+-- The currency trigger remains as defense in depth for any privileged write path.
+select t.as_admin();
 select t.throws('currency XXX rejected on insert',
   $$insert into public.reservations (organization_id, property_id, confirmation_code, guest_id, room_type_id, check_in, check_out, total_minor, currency)
     values (t.u(100), t.u(101), 'FX-0002', t.u(120), t.u(110), '2027-07-01', '2027-07-02', 100, 'XXX')$$,
@@ -27,10 +31,6 @@ select t.throws('currency EUR rejected on insert (property is USD)',
   $$insert into public.reservations (organization_id, property_id, confirmation_code, guest_id, room_type_id, check_in, check_out, total_minor, currency)
     values (t.u(100), t.u(101), 'FX-0003', t.u(120), t.u(110), '2027-07-01', '2027-07-02', 100, 'EUR')$$,
   'reservation currency must equal the property currency');
-select t.run($$insert into public.reservations (organization_id, property_id, confirmation_code, guest_id, room_type_id, check_in, check_out, total_minor, currency)
-    values (t.u(100), t.u(101), 'FX-0004', t.u(120), t.u(110), '2027-07-01', '2027-07-02', 100, 'USD')$$);
-select t.q_eq('front_desk insert with matching currency works', $$select count(*)::text from public.reservations where confirmation_code = 'FX-0004'$$, '1');
-select t.as_admin();
 select t.throws('trigger also guards owner-level updates of currency',
   $$update public.reservations set currency = 'EUR' where id = t.u(130)$$, 'reservation currency must equal the property currency');
 select t.run($$update public.reservations set total_minor = 25000 where id = t.u(130)$$);
@@ -87,6 +87,7 @@ select t.as_admin();
 select t.as_user(t.u(1));
 select t.throws('trigger timezone message is fixed',
   $$insert into public.properties (organization_id, name, timezone, currency) values (t.u(100), 'Bad', 'Evil<script>/Zone', 'USD')$$, 'invalid timezone');
+select t.as_admin();
 select t.throws('illegal transition message is fixed',
   $$update public.reservations set status = 'checked_out' where id = t.u(130)$$, 'illegal reservation status transition');
 select t.as_admin();

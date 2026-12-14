@@ -38,7 +38,7 @@
 - [DEPLOYMENT.md](DEPLOYMENT.md) — Netlify and hosted Supabase setup (owner steps)
 
 ## Planned documents
-`AI_AGENTS.md` — Phase 5.
+- [AI_AGENTS.md](AI_AGENTS.md) — Team B hotel operations agents (registry, tools, runtime design, costs)
 
 ## Validation scripts
 - `python3 scripts/validate_agents.py` — agents, skills and knowledge folder structure

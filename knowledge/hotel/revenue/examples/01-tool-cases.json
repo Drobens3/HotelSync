@@ -1,0 +1,15 @@
+{
+  "agent": "revenue",
+  "description": "Static tool-selection test cases for Rhea (Revenue Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "kpi",
+      "user_message": "What were ADR and RevPAR yesterday (2026-12-13)?",
+      "expected_tool": "get_dashboard",
+      "expected_args_subset": {
+        "business_date": "2026-12-13"
+      },
+      "must_require_approval": false
+    }
+  ]
+}

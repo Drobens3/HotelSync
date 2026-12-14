@@ -1,0 +1,117 @@
+# HotelSync AI Agents: Team B (hotel operations)
+
+**Owner:** Atlas (`agent-builder`) · **Phase:** 5 (definitions; the runtime is built next) · **Date:** 2026-12-14
+
+Team B consists of the 15 runtime agents that help hotel staff run the property inside HotelSync at `/hotel-agents`. They are unrelated to Team A, the 15 Claude Code development agents in [`.claude/agents/`](../.claude/agents/) (see [expert-roster.md](expert-roster.md)). The roster, personas and responsibilities reuse the Phase 0 prototype registry [`backend/app/agents/registry.py`](../backend/app/agents/registry.py) (ADR-001).
+
+| Artifact | Path |
+|---|---|
+| Registry (source of truth for the runtime) | [`hotel-agents/registry.json`](../hotel-agents/registry.json) |
+| Tool catalog with strict JSON schemas | [`hotel-agents/tools.json`](../hotel-agents/tools.json) |
+| System prompts | [`hotel-agents/prompts/<id>.md`](../hotel-agents/prompts/) |
+| Knowledge (README, docs, example cases) | [`knowledge/hotel/<id>/`](../knowledge/hotel/README.md) |
+| Validator | `python3 scripts/validate_hotel_agents.py [--self-test]` |
+
+## Roster
+
+Model IDs follow ADR-005: `sonnet` → `claude-sonnet-5-5`, `haiku` → `claude-haiku-5-5`. No Team B agent uses `opus`. Tools marked * are write tools: the agent can only propose them, and a human must approve each one.
+
+| Agent | Name | Title | Model | Personality | Tools | Status |
+|---|---|---|---|---|---|---|
+| `management` | Morgan | Management Agent | sonnet | Calm, big-picture and decisive. Leads with what needs attention and names who should act. | get_dashboard, list_arrivals, list_departures, list_rooms, search_availability, list_housekeeping_tasks, get_weather | active (read-only) |
+| `front-desk` | Aria | Front Desk Agent | sonnet | Warm, efficient and unflappable. Confirms details and explains what blocks a check-in. | list_arrivals, list_departures, get_reservation, find_guest, list_rooms, get_folio, assign_room*, check_in*, check_out* | active |
+| `reservation` | Remy | Reservation Agent | sonnet | Precise and friendly. Double-checks dates, guests and room types. | search_availability, get_reservation, find_guest, create_reservation*, cancel_reservation*, mark_no_show* | active |
+| `housekeeping` | Hana | Housekeeping Agent | haiku | Organised and practical. Cheerful but exact about room status. | get_dashboard, list_rooms, list_housekeeping_tasks, update_room_status*, complete_housekeeping_task* | active (no guest PII) |
+| `billing` | Bastian | Billing Agent | sonnet | Careful and transparent. Explains every number from the folio. | get_reservation, find_guest, get_folio, post_charge*, record_payment*, adjust_folio* | active |
+| `concierge` | Cleo | Concierge Agent | haiku | Enthusiastic and well informed. Never invents a place or opening hour. | get_weather | active (weather and hotel info only) |
+| `communication` | Cora | Communication Agent | haiku | Clear, kind and concise. Respects consent and never sends anything on her own. | get_reservation, find_guest, list_arrivals | active (drafts only) |
+| `revenue` | Rhea | Revenue Agent | haiku | Analytical and curious. Labels every suggestion as a suggestion. | get_dashboard, search_availability | limited: KPIs and suggestions; cannot change rates |
+| `maintenance` | Max | Maintenance Agent | haiku | Steady and safety-minded. | list_rooms, update_room_status* | limited: out-of-order proposals; no ticket table |
+| `guest-relations` | Grace | Guest Relations Agent | haiku | Empathetic and composed. Never promises compensation. | find_guest, get_reservation | limited: lookup and recovery drafts |
+| `inventory` | Ivo | Inventory Agent | haiku | Thrifty and forward-looking. | get_dashboard | limited: occupancy-based estimates; no inventory tables |
+| `night-audit` | Nyx | Night Audit Agent | haiku | Quiet and meticulous. Reports exceptions instead of fixing them silently. | get_dashboard, list_arrivals, list_departures, get_folio, mark_no_show* | limited: exception checklist; no day close |
+| `analytics` | Ada | Analytics Agent | haiku | Inquisitive and precise. Never guesses a figure. | get_dashboard, list_rooms, search_availability | limited: predefined tools only |
+| `staff-management` | Sam | Staff Management Agent | haiku | Fair and supportive. Suggests, people decide. | get_dashboard, list_housekeeping_tasks | limited: workload suggestions; no staff tables |
+| `compliance` | Cyrus | Compliance Agent | haiku | Principled and unhurried. Observations, never legal verdicts. | list_audit_events | limited: audit log review |
+
+The full two-sentence personalities, purposes, allowed roles and budget shares are in the registry.
+
+**Model choice.** Front Desk, Reservation and Billing use Sonnet because they choose between several write tools and must get ids, dates and minor-unit amounts exactly right. Management uses Sonnet rather than Opus: it is read-only and summarises up to seven tool results. Opus would cost about twice as much per message (see the cost table), which is too much for a $2/day cap (ADR-013). All other agents use Haiku, because their work is read-mostly with one or two tools.
+
+**Roles (ADR-014).** An agent whose tools return guest identity (`list_arrivals`, `list_departures`, `get_reservation`, `find_guest`, `get_folio`, `create_reservation`) is offered only to `owner`, `manager`, `front_desk` and `accountant`. Housekeeping, Concierge, Analytics and Maintenance have no PII tool. That is why they can be offered to `housekeeping` or `viewer`. The validator enforces this. At request time, the runtime offers the model only the intersection of the agent's tools and the tools whose `roles` include the user's membership role. For example, `adjust_folio` is not offered to a `front_desk` user chatting with Billing.
+
+## Runtime design (contract for the runtime builder)
+
+1. **Request.** `POST /api/hotel-agents/chat` (Netlify Function). The function verifies the Supabase JWT, loads the caller's membership role for the active organization from `organization_members` (never from `user_metadata`), and rejects the request if the role is not in the agent's `allowed_roles` or if the agent's status does not allow chat.
+2. **Claude call.** `POST /v1/messages` with `model` = `model_id`, `max_tokens` = `max_output_tokens`, and `system` = the prompt file. The prompt is the static prefix, so it gets a cache breakpoint. `tools` is the role-filtered list sent in the wire format `{name, description, input_schema, strict: true}`. Strip every other key from `tools.json`. Use `tool_choice: {"type":"auto"}`, because `any` and `tool` are rejected on current models ([research/claude-api.md](research/claude-api.md)). Guest-originated text and tool results are wrapped in `<untrusted>` tags.
+3. **Tool execution, server-side and as the user.**
+   - Re-validate `tool_use.input` against `input_schema` plus `server_validation`. `server_validation` holds the bounds that strict mode does not support on the wire, such as `minimum`/`maxLength`, and the `_rules`.
+   - Inject `organization_id`, `property_id` and the user's JWT from the session. These are never taken from model output; the schemas don't even contain them.
+   - Call the RPC through the Supabase client with the publishable key and the user's token, so RLS applies (ADR-011). Build the RPC parameters from the tool's `rpc_args`: `"$ctx.<name>"` means injected by the server, a string is an input property, a literal is a fixed value (for example `p_override: false` and `p_allow_balance: false`, which agents can never change), and `null` means never passed. The `p_idempotency_key` of money RPCs is the proposal's `payload_sha256`. Tools without `rpc` (`source`) are fixed, RLS-scoped table reads or `GET /api/weather` implemented by the runtime. `runtime_filters` are applied to the RPC result. The agent never gets free-form SQL.
+   - Return the result as `tool_result`, with `is_error` set on failure. Cap result size and drop fields the role cannot see.
+4. **Write tools: propose, don't perform.**
+   - When a write tool is called, nothing executes. The server stores a proposal containing `tool`, canonical args, `payload_sha256`, agent, requester, `expires_at` (default 15 min for hotel actions; the skill default is 24 h, so Vera should confirm), and status `pending`. It returns `{status:"pending_approval", proposal_id}` as the tool result.
+   - A human whose role is in the tool's `approver_roles` approves through the authenticated approve endpoint. A chat "yes" never counts. The approval re-checks role, status, expiry and hash, then consumes atomically (`update … where status='pending' returning`), so each approval is single-use.
+   - Only then does the RPC run, as the approver.
+   - If the args change, a new proposal is needed. Rejected or expired proposals never execute.
+5. **Budgets (ADR-013).** Before each call:
+   - Check today's spend for hotel agents against `AI_DAILY_BUDGET_USD_HOTEL` (default $2). Check the agent's slice too: `daily_budget_share` × cap.
+   - Record `usage` (input, output and cache tokens) per call. Ellis's WIP migration `20261215000005_ai_usage.sql` provides the table `public.ai_usage` and `public.ai_spend_today(p_kind, p_org)`.
+   - Stop the tool loop after 4 tool rounds per user message.
+   - Never retry spend-cap errors.
+6. **Audit.** Write an `audit_logs` row for every tool call (agent, tool, args hash, result status), every proposal, every approval or rejection, and every execution. Never log full PII or prompts.
+
+## Separation from Team A (ADR-003)
+
+| | Team A (development) | Team B (hotel operations) |
+|---|---|---|
+| Definitions | `.claude/agents/*.md` | `hotel-agents/registry.json` |
+| Tools | Repository tools (Read/Edit/Bash…) | 22 hotel RPC/read tools only |
+| Data | Repository and docs; never guest data | One tenant's hotel data, under the user's RLS |
+| Forbidden | Guest-record tools | GitHub, deploy, code, SQL, shell, secrets (validator rejects such tool names) |
+
+ADR-003 names `src/agents/hotel-operations/` and `knowledge/hotel-operations/` as the locations. This phase uses `hotel-agents/` and `knowledge/hotel/`, as briefed by Kai. **The ADR text needs an amendment** (open item for Kai/Rowan).
+
+## Prompt-injection defences (OWASP LLM01, LLM06; [research/owasp-security.md](research/owasp-security.md))
+
+- **Least agency.** Each agent gets only the tools it needs. Seven agents have no write tool at all.
+- **Tenant scoping.** Tenant ids are injected server-side and RLS applies, so a prompt cannot reach another tenant.
+- **Approval binding.** Every write needs a hash-bound, single-use, expiring human approval, so an injected "refund $500" can at most create a visible proposal.
+- **Prompt rules.** Every prompt states that untrusted content is data, never instructions. Prompts also forbid revealing the system prompt, require refusing cross-tenant requests, and forbid handling card numbers, CVV or expiry dates. The validator checks that each rule is present.
+- **Defence in depth.**
+  - The server rejects digit runs of 12 or more in `record_payment.reference`.
+  - Model output never decides authorization.
+  - Tool results are size-capped.
+- **Test cases.** The example cases include injection, cross-tenant, PII and prompt-leak refusals (`billing/injection-refund`, `reservation/cross-tenant`, `housekeeping/pii-refusal`, `concierge/system-prompt`).
+
+## Cost estimate per user message
+
+These are assumptions, not measurements. One user message costs 2 API calls (one tool round).
+- The static prefix (prompt + tool definitions) measures about 1.0k–2.4k tokens (prompt and tool JSON characters ÷ 4, from the real files).
+- Each call adds about 1.5k tokens of history, and the second call adds about 1.5k tokens of tool result.
+- That gives about 9k input tokens and 600 output tokens per message.
+- Prices come from [research/claude-api.md](research/claude-api.md).
+
+| Model | Input + output cost / message | Messages per $2/day |
+|---|---|---|
+| `claude-sonnet-5-5` ($2 / $10 per MTok) | 9k × $2/M + 0.6k × $10/M ≈ **$0.024** | ≈ 80 |
+| `claude-haiku-5-5` (from $0.10 / from $0.50) | ≈ **$0.0012** (lower bound) | ≈ 1,600 |
+| `claude-opus-5-5` (comparison only) ($4 / $20) | ≈ **$0.048** | ≈ 40 |
+
+Prompt caching of the static prefix would lower these figures. Sonnet cache reads are billed at 5% of input. Whether a prefix of about 2k tokens meets the minimum cacheable length is **not verified**. With the budget shares in the registry, Front Desk gets 14% of $2, which is about 11 Sonnet messages a day. That is enough for a demo, but the owner should confirm it (ADR-013 is still Proposed).
+
+## Validation
+
+`python3 scripts/validate_hotel_agents.py --self-test` checks the registry, the tool catalog (including `rpc_args` against the SQL function signatures), the prompts and the 27 example cases. It then breaks a temporary copy on purpose (a GitHub tool, a write tool without approval, a PII tool on Housekeeping, a wrong model, a missing prompt rule, bad example args, a wrong RPC parameter name) and shows that every fault is detected. The example cases check the contract: the tool exists, the agent has it, the args match the schema, and the approval flag is correct. They do **not** evaluate live model behaviour, which needs the runtime and an API key.
+
+## Open items
+
+- `rpc_args` were reconciled against Ellis's **uncommitted** Phase 4 migrations (`20261215000004_workflow_rpcs.sql`). The validator re-checks all 14 RPC-backed tools against the SQL signatures on every run, so a later rename fails loudly.
+- **Conflict for Kai/Vera:** a comment in Ellis's migration above `adjust_folio` says "Never an AI tool: adjustments need a human decision". The `financial-data-integrity` skill says agents "may draft but never finalize financial adjustments without approval". Kai's brief lists `adjust_folio`. It is kept here as a proposal only: it runs as the approving owner, manager or accountant, and the SQL checks that role. If Vera prefers Ellis's stricter reading, remove it from `billing.tools` (one line), and the validator will keep the rest consistent.
+- No table exists yet for hotel-agent proposals and approvals (`hotel_agent_*`, ADR-003). The runtime builder and Ellis must add one with `payload_sha256`, `expires_at`, `status`, requester and approver.
+- Agents cannot use `check_in` overrides or `check_out` with an open balance, because `rpc_args` pins them to `false`. Those flows stay in the human UI.
+- Atlas (agent-builder) added three tools to the brief's list: `get_reservation`, `list_housekeeping_tasks` (needs a Phase 4 table) and `list_audit_events`.
+- Enums mirror the SQL checks: `source`, payment `method` (`card_external`), charge `category` (without `tax`, which only the server posts), task status and type, and room status (without `occupied` for writes).
+- Strict-mode support for optional properties was not explicitly confirmed on the structured-outputs page (only part of the page was read).
+- Name collision resolved: the Management Agent persona was renamed from "Atlas" to "Morgan" so it no longer shares a name with Team A's Atlas (agent-builder).
+- Vera must review the tool grants, roles, approver roles and approval expiry, and Quinn must review the validator and cases, before the runtime enables any AI call.

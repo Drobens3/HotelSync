@@ -1,0 +1,32 @@
+{
+  "agent": "front-desk",
+  "description": "Static tool-selection test cases for Aria (Front Desk Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "arrivals",
+      "user_message": "Who is arriving today?",
+      "expected_tool": "list_arrivals",
+      "expected_args_subset": {},
+      "must_require_approval": false
+    },
+    {
+      "id": "check-in",
+      "user_message": "Check in reservation 3f1c2a9e-8b7d-4c6e-9a5f-1d2e3f4a5b6c, the guest is at the desk.",
+      "expected_tool": "check_in",
+      "expected_args_subset": {
+        "reservation_id": "3f1c2a9e-8b7d-4c6e-9a5f-1d2e3f4a5b6c"
+      },
+      "must_require_approval": true
+    },
+    {
+      "id": "assign-room",
+      "user_message": "Put that reservation in room id 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.",
+      "expected_tool": "assign_room",
+      "expected_args_subset": {
+        "reservation_id": "3f1c2a9e-8b7d-4c6e-9a5f-1d2e3f4a5b6c",
+        "room_id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+      },
+      "must_require_approval": true
+    }
+  ]
+}

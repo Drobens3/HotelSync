@@ -1,5 +1,5 @@
 {
-  "$comment": "HotelSync Team B tool catalog. Owner: Atlas (agent-builder). Wire format for the Claude API is {name, description, input_schema, strict}; all other keys are server-side metadata and must NOT be sent to the API. organization_id/property_id/user JWT are injected by the runtime from the authenticated session, never taken from model output.",
+  "$comment": "HotelSync Team B tool catalog. Owner: Atlas (agent-builder). Wire format for the Claude API is {name, description, input_schema, strict}; all other keys are server-side metadata (rpc_args maps RPC parameter -> input property, \"$ctx.<name>\" = injected by the server, literal = fixed value, null = never passed) and must NOT be sent to the API. organization_id/property_id/user JWT are injected by the runtime from the authenticated session, never taken from model output.",
   "version": 1,
   "roles": [
     "owner",
@@ -52,7 +52,11 @@
         "required": [],
         "additionalProperties": false
       },
-      "server_validation": {}
+      "server_validation": {},
+      "rpc_args": {
+        "p_property_id": "$ctx.property_id",
+        "p_business_date": "business_date"
+      }
     },
     {
       "name": "list_rooms",
@@ -119,13 +123,13 @@
     },
     {
       "name": "search_availability",
-      "description": "Check how many rooms of each room type are free for a stay, with the server-computed nightly rate and total in minor units. Use before proposing a reservation.",
+      "description": "Check how many rooms of each room type are free for a stay. Returns room_type_id, code, name, available, nightly_rate_minor and total_minor (server-computed). Use before proposing a reservation.",
       "kind": "read",
       "risk": "low",
       "requires_approval": false,
       "approver_roles": [],
       "rpc": "public.search_availability",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -154,27 +158,18 @@
             "format": "date",
             "description": "Departure date (YYYY-MM-DD), after check_in."
           },
-          "adults": {
-            "type": "integer",
-            "description": "Number of adults."
-          },
           "room_type_code": {
             "type": "string",
-            "description": "Optional room type code, e.g. DLX."
+            "description": "Optional room type code, e.g. DLX (filters the result)."
           }
         },
         "required": [
           "check_in",
-          "check_out",
-          "adults"
+          "check_out"
         ],
         "additionalProperties": false
       },
       "server_validation": {
-        "adults": {
-          "minimum": 1,
-          "maximum": 10
-        },
         "room_type_code": {
           "maxLength": 10
         },
@@ -182,7 +177,15 @@
           "check_out > check_in",
           "stay length <= 30 nights"
         ]
-      }
+      },
+      "rpc_args": {
+        "p_property_id": "$ctx.property_id",
+        "p_check_in": "check_in",
+        "p_check_out": "check_out"
+      },
+      "runtime_filters": [
+        "room_type_code"
+      ]
     },
     {
       "name": "list_arrivals",
@@ -355,13 +358,13 @@
     },
     {
       "name": "get_folio",
-      "description": "Read the folio (ledger lines and authoritative balance in minor units plus currency) for a reservation. Never compute balances yourself; quote this result.",
+      "description": "Read the folio of a reservation: folio.id, currency, entries and the authoritative balance_minor. Never compute balances yourself; quote this result.",
       "kind": "read",
       "risk": "low",
       "requires_approval": false,
       "approver_roles": [],
       "rpc": "public.get_folio",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -389,7 +392,10 @@
         ],
         "additionalProperties": false
       },
-      "server_validation": {}
+      "server_validation": {},
+      "rpc_args": {
+        "p_reservation_id": "reservation_id"
+      }
     },
     {
       "name": "list_housekeeping_tasks",
@@ -399,7 +405,7 @@
       "requires_approval": false,
       "approver_roles": [],
       "source": "table public.housekeeping_tasks (select, RLS)",
-      "backend_status": "planned Phase 4 (Ellis); not in the brief's list, added by Atlas",
+      "backend_status": "table exists (migration 20261215000003); query to be implemented by runtime; not in the brief's list, added by Atlas (agent-builder)",
       "roles": [
         "owner",
         "manager",
@@ -425,6 +431,15 @@
             ],
             "description": "Only tasks with this status."
           },
+          "task_type": {
+            "type": "string",
+            "enum": [
+              "clean",
+              "inspect",
+              "turndown"
+            ],
+            "description": "Only tasks of this type."
+          },
           "date": {
             "type": "string",
             "format": "date",
@@ -444,7 +459,7 @@
       "requires_approval": false,
       "approver_roles": [],
       "source": "GET /api/weather?property_id=<injected> (Open-Meteo, cached server-side)",
-      "backend_status": "planned (API.md row 4)",
+      "backend_status": "exists (netlify/functions/weather.mts, uncommitted WIP on 2026-12-14)",
       "roles": [
         "owner",
         "manager",
@@ -486,7 +501,7 @@
       "requires_approval": false,
       "approver_roles": [],
       "source": "table public.audit_logs (select, RLS; append-only)",
-      "backend_status": "table exists; query to be implemented by runtime; not in the brief's list, added by Atlas",
+      "backend_status": "table exists; query to be implemented by runtime; not in the brief's list, added by Atlas (agent-builder)",
       "roles": [
         "owner",
         "manager"
@@ -540,7 +555,7 @@
         "front_desk"
       ],
       "rpc": "public.create_reservation",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -551,7 +566,8 @@
       "injected_context": [
         "organization_id",
         "property_id",
-        "user_jwt"
+        "user_jwt",
+        "proposal_sha256"
       ],
       "input_schema": {
         "type": "object",
@@ -561,9 +577,10 @@
             "format": "uuid",
             "description": "Guest id from find_guest."
           },
-          "room_type_code": {
+          "room_type_id": {
             "type": "string",
-            "description": "Room type code from search_availability, e.g. DLX."
+            "format": "uuid",
+            "description": "room_type_id from search_availability."
           },
           "check_in": {
             "type": "string",
@@ -583,21 +600,27 @@
             "type": "integer",
             "description": "Number of children (default 0)."
           },
+          "room_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional room id from list_rooms to assign immediately."
+          },
           "source": {
             "type": "string",
             "enum": [
               "direct",
               "phone",
-              "email",
               "walk_in",
-              "ota"
+              "booking_site",
+              "corporate",
+              "other"
             ],
             "description": "Booking channel."
           }
         },
         "required": [
           "guest_id",
-          "room_type_code",
+          "room_type_id",
           "check_in",
           "check_out",
           "adults"
@@ -605,9 +628,6 @@
         "additionalProperties": false
       },
       "server_validation": {
-        "room_type_code": {
-          "maxLength": 10
-        },
         "adults": {
           "minimum": 1,
           "maximum": 10
@@ -620,6 +640,18 @@
           "check_out > check_in",
           "stay length <= 30 nights"
         ]
+      },
+      "rpc_args": {
+        "p_property_id": "$ctx.property_id",
+        "p_room_type_id": "room_type_id",
+        "p_check_in": "check_in",
+        "p_check_out": "check_out",
+        "p_adults": "adults",
+        "p_children": "children",
+        "p_guest_id": "guest_id",
+        "p_room_id": "room_id",
+        "p_source": "source",
+        "p_guest": null
       }
     },
     {
@@ -634,7 +666,7 @@
         "front_desk"
       ],
       "rpc": "public.cancel_reservation",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -645,7 +677,8 @@
       "injected_context": [
         "organization_id",
         "property_id",
-        "user_jwt"
+        "user_jwt",
+        "proposal_sha256"
       ],
       "input_schema": {
         "type": "object",
@@ -671,6 +704,10 @@
           "minLength": 3,
           "maxLength": 200
         }
+      },
+      "rpc_args": {
+        "p_reservation_id": "reservation_id",
+        "p_reason": "reason"
       }
     },
     {
@@ -685,7 +722,7 @@
         "front_desk"
       ],
       "rpc": "public.mark_no_show",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -696,7 +733,8 @@
       "injected_context": [
         "organization_id",
         "property_id",
-        "user_jwt"
+        "user_jwt",
+        "proposal_sha256"
       ],
       "input_schema": {
         "type": "object",
@@ -712,7 +750,10 @@
         ],
         "additionalProperties": false
       },
-      "server_validation": {}
+      "server_validation": {},
+      "rpc_args": {
+        "p_reservation_id": "reservation_id"
+      }
     },
     {
       "name": "assign_room",
@@ -726,7 +767,7 @@
         "front_desk"
       ],
       "rpc": "public.assign_room",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -737,7 +778,8 @@
       "injected_context": [
         "organization_id",
         "property_id",
-        "user_jwt"
+        "user_jwt",
+        "proposal_sha256"
       ],
       "input_schema": {
         "type": "object",
@@ -759,7 +801,11 @@
         ],
         "additionalProperties": false
       },
-      "server_validation": {}
+      "server_validation": {},
+      "rpc_args": {
+        "p_reservation_id": "reservation_id",
+        "p_room_id": "room_id"
+      }
     },
     {
       "name": "check_in",
@@ -773,7 +819,7 @@
         "front_desk"
       ],
       "rpc": "public.check_in",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -784,7 +830,8 @@
       "injected_context": [
         "organization_id",
         "property_id",
-        "user_jwt"
+        "user_jwt",
+        "proposal_sha256"
       ],
       "input_schema": {
         "type": "object",
@@ -793,6 +840,11 @@
             "type": "string",
             "format": "uuid",
             "description": "Reservation to check in."
+          },
+          "room_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional room id if not yet assigned."
           }
         },
         "required": [
@@ -800,11 +852,16 @@
         ],
         "additionalProperties": false
       },
-      "server_validation": {}
+      "server_validation": {},
+      "rpc_args": {
+        "p_reservation_id": "reservation_id",
+        "p_room_id": "room_id",
+        "p_override": false
+      }
     },
     {
       "name": "check_out",
-      "description": "Propose checking out an in-house reservation. The server flags an open balance, sets the room dirty and creates a housekeeping task.",
+      "description": "Propose checking out an in-house reservation. The server refuses while a balance is open (agents never pass allow_balance), sets the room dirty and creates a housekeeping task.",
       "kind": "write",
       "risk": "medium",
       "requires_approval": true,
@@ -814,7 +871,7 @@
         "front_desk"
       ],
       "rpc": "public.check_out",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -825,7 +882,8 @@
       "injected_context": [
         "organization_id",
         "property_id",
-        "user_jwt"
+        "user_jwt",
+        "proposal_sha256"
       ],
       "input_schema": {
         "type": "object",
@@ -841,11 +899,15 @@
         ],
         "additionalProperties": false
       },
-      "server_validation": {}
+      "server_validation": {},
+      "rpc_args": {
+        "p_reservation_id": "reservation_id",
+        "p_allow_balance": false
+      }
     },
     {
       "name": "post_charge",
-      "description": "Propose posting a charge to a reservation's folio. Amount is an integer in minor units (cents) of the property currency; the server sets the currency.",
+      "description": "Propose posting a charge to a folio (get folio.id from get_folio first). Amount is an integer in minor units (cents) of the property currency; the server sets the currency.",
       "kind": "write",
       "risk": "medium",
       "requires_approval": true,
@@ -856,7 +918,7 @@
         "accountant"
       ],
       "rpc": "public.post_charge",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -868,28 +930,29 @@
       "injected_context": [
         "organization_id",
         "property_id",
-        "user_jwt"
+        "user_jwt",
+        "proposal_sha256"
       ],
       "input_schema": {
         "type": "object",
         "properties": {
-          "reservation_id": {
+          "folio_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Reservation whose folio receives the charge."
+            "description": "folio.id from get_folio."
           },
-          "charge_code": {
+          "category": {
             "type": "string",
             "enum": [
               "room",
               "food_beverage",
               "minibar",
               "parking",
-              "laundry",
               "spa",
+              "fee",
               "other"
             ],
-            "description": "Charge category."
+            "description": "Charge category (tax is posted by the server, never by an agent)."
           },
           "amount_minor": {
             "type": "integer",
@@ -901,8 +964,8 @@
           }
         },
         "required": [
-          "reservation_id",
-          "charge_code",
+          "folio_id",
+          "category",
           "amount_minor",
           "description"
         ],
@@ -917,6 +980,13 @@
           "minLength": 2,
           "maxLength": 120
         }
+      },
+      "rpc_args": {
+        "p_folio_id": "folio_id",
+        "p_amount_minor": "amount_minor",
+        "p_description": "description",
+        "p_category": "category",
+        "p_idempotency_key": "$ctx.proposal_sha256"
       }
     },
     {
@@ -931,7 +1001,7 @@
         "accountant"
       ],
       "rpc": "public.record_payment",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -943,15 +1013,16 @@
       "injected_context": [
         "organization_id",
         "property_id",
-        "user_jwt"
+        "user_jwt",
+        "proposal_sha256"
       ],
       "input_schema": {
         "type": "object",
         "properties": {
-          "reservation_id": {
+          "folio_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Reservation whose folio receives the payment."
+            "description": "folio.id from get_folio."
           },
           "amount_minor": {
             "type": "integer",
@@ -961,11 +1032,11 @@
             "type": "string",
             "enum": [
               "cash",
-              "card_terminal",
+              "card_external",
               "bank_transfer",
               "other"
             ],
-            "description": "Payment method."
+            "description": "Payment method (card_external = taken on an external card terminal)."
           },
           "reference": {
             "type": "string",
@@ -973,7 +1044,7 @@
           }
         },
         "required": [
-          "reservation_id",
+          "folio_id",
           "amount_minor",
           "method"
         ],
@@ -990,6 +1061,13 @@
         "_rules": [
           "reject any digit run of 12 or more (possible card number)"
         ]
+      },
+      "rpc_args": {
+        "p_folio_id": "folio_id",
+        "p_amount_minor": "amount_minor",
+        "p_method": "method",
+        "p_reference": "reference",
+        "p_idempotency_key": "$ctx.proposal_sha256"
       }
     },
     {
@@ -1004,7 +1082,7 @@
         "accountant"
       ],
       "rpc": "public.adjust_folio",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -1015,15 +1093,16 @@
       "injected_context": [
         "organization_id",
         "property_id",
-        "user_jwt"
+        "user_jwt",
+        "proposal_sha256"
       ],
       "input_schema": {
         "type": "object",
         "properties": {
-          "reservation_id": {
+          "folio_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Reservation whose folio is adjusted."
+            "description": "folio.id from get_folio."
           },
           "amount_minor": {
             "type": "integer",
@@ -1035,7 +1114,7 @@
           }
         },
         "required": [
-          "reservation_id",
+          "folio_id",
           "amount_minor",
           "reason"
         ],
@@ -1051,6 +1130,12 @@
           "minLength": 3,
           "maxLength": 200
         }
+      },
+      "rpc_args": {
+        "p_folio_id": "folio_id",
+        "p_amount_minor": "amount_minor",
+        "p_reason": "reason",
+        "p_idempotency_key": "$ctx.proposal_sha256"
       }
     },
     {
@@ -1066,7 +1151,7 @@
         "housekeeping"
       ],
       "rpc": "public.update_room_status",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -1078,7 +1163,8 @@
       "injected_context": [
         "organization_id",
         "property_id",
-        "user_jwt"
+        "user_jwt",
+        "proposal_sha256"
       ],
       "input_schema": {
         "type": "object",
@@ -1092,14 +1178,13 @@
             "type": "string",
             "enum": [
               "available",
-              "occupied",
               "dirty",
               "clean",
               "inspected",
               "out_of_order",
               "out_of_service"
             ],
-            "description": "New status."
+            "description": "New status (occupied is set only by check-in)."
           },
           "reason": {
             "type": "string",
@@ -1117,8 +1202,14 @@
           "maxLength": 200
         },
         "_rules": [
-          "reason required when status in (out_of_order, out_of_service)"
+          "reason of 3-200 chars required when status in (out_of_order, out_of_service)",
+          "housekeeping role may only do dirty->clean and clean->inspected (enforced in SQL)"
         ]
+      },
+      "rpc_args": {
+        "p_room_id": "room_id",
+        "p_status": "status",
+        "p_reason": "reason"
       }
     },
     {
@@ -1134,7 +1225,7 @@
         "housekeeping"
       ],
       "rpc": "public.complete_housekeeping_task",
-      "backend_status": "planned Phase 4 (Ellis)",
+      "backend_status": "exists (migration 20261215000004_workflow_rpcs.sql)",
       "roles": [
         "owner",
         "manager",
@@ -1146,7 +1237,8 @@
       "injected_context": [
         "organization_id",
         "property_id",
-        "user_jwt"
+        "user_jwt",
+        "proposal_sha256"
       ],
       "input_schema": {
         "type": "object",
@@ -1155,10 +1247,6 @@
             "type": "string",
             "format": "uuid",
             "description": "Task id from list_housekeeping_tasks."
-          },
-          "notes": {
-            "type": "string",
-            "description": "Optional notes, e.g. linen replaced."
           }
         },
         "required": [
@@ -1166,10 +1254,9 @@
         ],
         "additionalProperties": false
       },
-      "server_validation": {
-        "notes": {
-          "maxLength": 200
-        }
+      "server_validation": {},
+      "rpc_args": {
+        "p_task_id": "task_id"
       }
     }
   ]

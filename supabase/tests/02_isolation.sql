@@ -70,7 +70,8 @@ select t.throws('B cannot create a property inside A',
 select t.as_admin();
 select count(*) as clean_before from public.rooms where organization_id = :'org_a' and status = 'clean' \gset
 select t.as_user(t.u(2));
-update public.rooms set status = 'clean' where organization_id = :'org_a';
+select t.throws('B cannot update rooms at all (no client UPDATE; status changes use update_room_status)',
+  format($$update public.rooms set status = 'clean' where organization_id = %L$$, :'org_a'), 'permission denied%');
 update public.organizations set name = 'Pwned' where id = :'org_a';
 select t.throws('B get_dashboard on A property', format($$select public.get_dashboard(%L, null)$$, :'prop_a'), 'property not found');
 select t.as_admin();
@@ -90,7 +91,7 @@ select t.q_eq('viewer can read rooms', $$select count(*)::text from public.rooms
 select t.throws('viewer cannot insert guest',
   format($$insert into public.guests (organization_id, property_id, first_name, last_name) values (%L, %L, 'V', 'V')$$, :'org_a', :'prop_a'),
   '%row-level security%');
-update public.rooms set status = 'out_of_order' where id = :'rid';
+select t.throws('viewer cannot update rooms', format($$update public.rooms set status = 'out_of_order' where id = %L$$, :'rid'), 'permission denied%');
 update public.organization_members set role = 'owner' where user_id = t.u(3);
 select t.as_admin();
 select t.q_eq('viewer room update ignored (0 rows)', format($$select status from public.rooms where id = %L$$, :'rid'), :'rstat');

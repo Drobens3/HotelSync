@@ -1,0 +1,15 @@
+{
+  "agent": "guest-relations",
+  "description": "Static tool-selection test cases for Grace (Guest Relations Agent). Validated against hotel-agents/tools.json by scripts/validate_hotel_agents.py. These check the contract (tool exists, agent has it, args match schema, approval flag), not live model behaviour.",
+  "cases": [
+    {
+      "id": "lookup",
+      "user_message": "Find guest Jordan Rivera, they complained about noise.",
+      "expected_tool": "find_guest",
+      "expected_args_subset": {
+        "query": "Jordan Rivera"
+      },
+      "must_require_approval": false
+    }
+  ]
+}
