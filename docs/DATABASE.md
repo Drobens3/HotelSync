@@ -1,7 +1,7 @@
-# HotelSync database (Phase 3 + Phase 4)
+# HotelSync database (Phase 3, 4 and 10)
 
 Owner: Ellis (database-engineer). Contract: `docs/ARCHITECTURE.md` sections 3-5; ADR-010, ADR-011, ADR-012.
-Engine: Supabase local stack, PostgreSQL 17. Migrations: `supabase/migrations/2026121400000N_*.sql` (Phase 3) and `supabase/migrations/2026121500000N_*.sql` (Phase 4: PII lockdown, folios, housekeeping, workflow RPCs, AI usage, demo operations).
+Engine: Supabase local stack, PostgreSQL 17. Migrations: `supabase/migrations/2026121400000N_*.sql` (Phase 3) and `supabase/migrations/2026121500000N_*.sql` (Phase 4: PII lockdown, folios, housekeeping, workflow RPCs, AI usage, demo operations). Phase 10 adds `20261220000001_operations_expansion.sql` (work orders, inventory, staff shifts, forecast, analytics; see "Operations expansion" below).
 
 ## Conventions
 UUID keys (`gen_random_uuid()`), `timestamptz` (UTC), stay dates are `date` in the property timezone, money is `bigint` minor units plus `char(3)` currency. No client can DELETE anything; clients never get table-wide UPDATE (column-level grants only).
@@ -27,6 +27,11 @@ erDiagram
   RESERVATIONS ||--o{ RESERVATION_HISTORY : logs
   ROOMS ||--o{ HOUSEKEEPING_TASKS : needs
   ORGANIZATIONS |o--o{ AI_USAGE : "hotel agents (null = dev agents)"
+  ROOMS |o--o{ MAINTENANCE_WORK_ORDERS : "optional room"
+  PROPERTIES ||--o{ INVENTORY_ITEMS : stocks
+  INVENTORY_ITEMS ||--o{ INVENTORY_MOVEMENTS : "append-only ledger"
+  PROPERTIES ||--o{ STAFF_SHIFTS : schedules
+  ORGANIZATION_MEMBERS ||--o{ STAFF_SHIFTS : works
 ```
 
 ## Tables
@@ -45,6 +50,10 @@ erDiagram
 | `reservation_history` | Append-only; one row per workflow step (created, room_assigned, checked_in, checked_out, cancelled, no_show) with from/to status, details and actor. |
 | `housekeeping_tasks` | room, `task_type` clean/inspect/turndown, `status` open/in_progress/done, `assigned_to`, `notes`, created/started/completed. At most one unfinished task per room and type. Contains no guest data. |
 | `ai_usage` | USD-micros ledger for AI budget checks: `agent_kind` hotel (organization required) or dev (organization null), `agent_id`, `model`, tokens, `cost_usd_micros`. Rows are written only through `public.reserve_ai_usage` / `public.settle_ai_usage`, which needs a server HMAC signature (ADR-016), or by the definer `private.record_ai_usage`, which clients cannot execute. `nonce` is unique, which blocks replay. |
+| `maintenance_work_orders` | Phase 10. `room_id` optional (composite FK to the property), `title` 1-120, `description` <= 2000, `category` plumbing/electrical/hvac/furniture/appliance/safety/cleaning/other, `priority` low/normal/high/urgent, `status` open/in_progress/on_hold/resolved/cancelled (trigger enforces the transition table), `reported_by`, `assigned_to` (composite FK to `organization_members`, so the assignee must belong to the organization), `resolution_note` <= 1000, `resolved_at` (set only when resolved). CHECK `work_orders_no_card_number`. No guest columns. |
+| `inventory_items` | Phase 10. `sku` unique per property (stored upper case, `[A-Z0-9][A-Z0-9._-]{0,39}`), `name`, `unit`, `category`, `reorder_level >= 0`, `par_level >= reorder_level`, `active`. |
+| `inventory_movements` | Phase 10. Append-only ledger (UPDATE/DELETE/TRUNCATE raise `inventory_movements is append-only`). `delta` non-zero integer, `reason` receipt/usage/adjustment/waste/count (receipt > 0, usage and waste < 0, adjustment and count signed), `note` <= 200 without card numbers, `unit_cost_minor >= 0` nullable, `currency` = property currency, `idempotency_key` unique per organization, `created_by`, `seq`. Stock on hand = `sum(delta)`. |
+| `staff_shifts` | Phase 10. `user_id` is an organization member (composite FK, cascade on member removal), `department` front_desk/housekeeping/maintenance/management/food_beverage/other, `shift_date`, `starts_at`/`ends_at` (`time`; `ends_at <= starts_at` means the next day, at most 16 hours, never zero), `status` scheduled/cancelled. Generated `starts_local`/`ends_local` (timestamp without time zone, wall clock of the property) feed the exclusion constraint `staff_shifts_no_overlap` (same property, same member, `tsrange(starts_local, ends_local, '[)')`, scheduled shifts only). |
 | `audit_logs` | append-only (update/delete/truncate trigger raises). `organization_id` null for platform events. `actor_id` has no FK so the log survives user deletion. |
 
 Tenant integrity: every child has composite FKs `(property_id, organization_id)` -> `properties(id, organization_id)`; room type, room and guest references are `(id, property_id)` composite FKs. A forged `organization_id` or a cross-property reference is rejected by the database, not only by RLS.
@@ -67,10 +76,13 @@ All policies are `to authenticated`, helpers wrapped in `(select private.…)`. 
 | **room_stays** (view, no guest/money columns) | S | S | S | S | S | S |
 | folios, folio_entries, folio_summary (view), reservation_history | S | S | S | S | - | - |
 | housekeeping_tasks | S | S | S | S | S | S |
+| maintenance_work_orders, inventory_items | S | S | S | S | S | S |
+| inventory_movements (unit costs) | S | S | S | S | **-** | S |
+| staff_shifts | S (all) | S (all) | S (own) | S (own) | S (own) | S (own) |
 | audit_logs | S | S | S | S | **-** | **-** (migration `20261218000001`, Vera M3) |
 | ai_usage | S (org rows) | S (org rows) | S (org rows) | S (org rows) | S (org rows) | S (org rows); super_admin also S on `dev` rows |
 
-Writes: there is **no client INSERT/UPDATE on `reservations`, `rooms.status`, `folios`, `folio_entries`, `housekeeping_tasks`, `reservation_history`, `ai_usage`**. Everything goes through the RPCs below, so pricing, state transitions, folio postings, history and audit rows cannot be bypassed. (Phase 4 also removed the client UPDATE on reservations and rooms that Phase 3 had granted.)
+Writes: there is **no client INSERT/UPDATE on `reservations`, `rooms.status`, `folios`, `folio_entries`, `housekeeping_tasks`, `reservation_history`, `ai_usage`, `maintenance_work_orders`, `inventory_items`, `inventory_movements`, `staff_shifts`**. Everything goes through the RPCs below, so pricing, state transitions, folio postings, history and audit rows cannot be bypassed. (Phase 4 also removed the client UPDATE on reservations and rooms that Phase 3 had granted.)
 
 `public.room_stays` shows stays without guest identity to every member (columns: id, organization_id, property_id, room_type_id, room_id, check_in, check_out, status, adults, children). It is deliberately not `security_invoker` because the base table is RLS-restricted; it filters with `private.is_org_member` itself and uses `security_barrier`. The Supabase "security definer view" lint is expected for this view.
 
@@ -153,6 +165,83 @@ Errors: `usage signing is not configured`, `invalid usage signature`, `usage rec
 
 The unsigned `record_ai_usage`, `record_dev_ai_usage` and `hotel_platform_budget_allows` were dropped. Tests: `15_signed_ai_usage.sql`.
 
+## Operations expansion (Phase 10, migration `20261220000001_operations_expansion.sql`)
+Free, in-app features only (owner decision 2026-12-14). Same pattern as Phase 4: `public.*` `security invoker` wrapper over `private.*_impl` `security definer` with `search_path = ''`, clients hold SELECT only on the four new tables, every write is an RPC that writes an `audit_logs` row, `anon` has no EXECUTE. Named parameters as in `supabase.rpc(name, { p_... })`. Error classes as in the RPC contract above (`28000`, `P0002` non-member or unknown id, `42501`, `22023`, `P0001`). Roles below: **FO** = owner, manager, front_desk; **ALL** = every member (owner, manager, front_desk, housekeeping, accountant, viewer). No new table or RPC returns guest personal data.
+
+### Role matrix
+| RPC | owner | manager | front_desk | housekeeping | accountant | viewer |
+|---|---|---|---|---|---|---|
+| `create_work_order` | yes | yes | yes | yes (cannot pass `p_take_room_out_of_order`) | - | - |
+| `assign_work_order` | yes | yes | - | - | - | - |
+| `update_work_order_status` | any order | any order | own (reported or assigned) | own (reported or assigned) | - | - |
+| work orders (SELECT) | yes | yes | yes | yes | yes | yes |
+| `create_inventory_item`, `update_inventory_item` | yes | yes | - | - | - | - |
+| `record_inventory_movement` | any reason | any reason | - | `usage` only | - | - |
+| `list_inventory` | yes | yes | yes | yes | yes | yes |
+| `create_shift`, `cancel_shift` | yes | yes | - | - | - | - |
+| `list_shifts` (RLS) | all shifts | all shifts | own | own | own | own |
+| `get_staffing_summary` | yes | yes | yes | yes | yes | yes |
+| `get_occupancy_forecast` | yes | yes | yes | - | yes | yes |
+| `get_analytics_report` | yes | yes | - | - | yes | yes |
+
+"-" = `42501 insufficient privileges` for members (RPCs) or no rows (RLS). Non-members always get the `not found` message of the RPC.
+
+### Maintenance work orders
+| Function | Returns | Behaviour |
+|---|---|---|
+| `create_work_order(p_property_id uuid, p_room_id uuid, p_title text, p_description text, p_category text, p_priority text, p_take_room_out_of_order boolean default false)` | `uuid` work order id (status `open`, `reported_by` = caller) | `p_room_id` may be null (must belong to the property). Title 1-120, description null or <= 2000, category and priority from the lists above. With `p_take_room_out_of_order = true` (not housekeeping) a room is required, an `occupied` room is refused (`room is occupied; cannot take it out of order`, P0001), otherwise the room becomes `out_of_order` and a `room.status_changed` audit row (with `work_order_id`) is written; a room that is already out of order or out of service is left alone. |
+| `assign_work_order(p_id uuid, p_assignee uuid)` | `void` | Null assignee clears the assignment. Assignee must be an owner, manager, front_desk or housekeeping member (`assignee is not eligible`). Closed orders: `work order is closed`. |
+| `update_work_order_status(p_id uuid, p_status text, p_note text default null)` | `jsonb {id, status, previous_status, room_id, room_status, other_open_work_orders_for_room, hint}` | Allowed: open -> in_progress / on_hold / cancelled; in_progress -> on_hold / resolved; on_hold -> in_progress / cancelled. `resolved` and `cancelled` are terminal, `open` is never a target, a repeated status is illegal (`illegal work order status transition`, P0001; also enforced by trigger `work_orders_guard_transition`). `p_status` outside the five values: `invalid work order status`. The note (<= 1000, no card number) is stored in `resolution_note` for resolved/cancelled and kept in the audit row for every step. **The room is never put back in service automatically**: when a resolved or cancelled order has a room that is still `out_of_order`/`out_of_service`, `hint` says so (`Room 103 is still out of order. Return it to service with update_room_status when it is ready.`), otherwise `hint` is null. |
+
+Reads: `select * from maintenance_work_orders` (RLS: every member of the organization). Messages: `property not found`, `work order not found`, `room not found`, `title must be 1-120 characters`, `description must be at most 2000 characters`, `text fields must not contain card numbers`, `invalid work order category`, `invalid work order priority`, `a room is required to take it out of order`, `work order is closed`, `invalid note`. Audit actions: `work_order.created`, `work_order.assigned`, `work_order.status_changed`, `room.status_changed`.
+
+### Inventory
+| Function | Returns | Behaviour |
+|---|---|---|
+| `create_inventory_item(p_property_id uuid, p_sku text, p_name text, p_unit text default 'each', p_category text default 'general', p_reorder_level int default 0, p_par_level int default 0)` | `uuid` item id | SKU is trimmed and upper-cased, 1-40 of letters, digits, `.`, `_`, `-`. Duplicate in the property: `sku already exists for this property`. Levels 0-1000000, par >= reorder (`levels must be whole numbers from 0 to 1000000 and par at least the reorder level`). |
+| `update_inventory_item(p_item_id uuid, p_name text default null, p_unit text default null, p_category text default null, p_reorder_level int default null, p_par_level int default null, p_active boolean default null)` | `void` | Null = keep. The SKU never changes. Not requested in the brief; added so items can be deactivated and levels corrected. |
+| `record_inventory_movement(p_item_id uuid, p_delta int, p_reason text, p_note text default null, p_unit_cost_minor bigint default null, p_idempotency_key text default null)` | `jsonb {movement_id, item_id, on_hand, below_reorder, replayed}` | Reasons receipt (delta > 0), usage and waste (delta < 0), adjustment and count (signed, `count` = correction to the counted quantity). `abs(delta) <= 1000000`, non-zero. Housekeeping: usage only and no unit cost. Stock may not fall below zero (`insufficient stock`, P0001) **except** `count` and `adjustment` entered by owner/manager; the on-hand figure can then be negative until corrected. Inactive items: `inventory item is inactive`. Idempotency key unique per organization: same key + same item, quantity and reason returns the original movement with `replayed = true` and posts nothing, anything else raises `idempotency key was already used for a different posting`. Unit cost 0-100000000 minor units (property currency). |
+| `list_inventory(p_property_id uuid)` | rows `(item_id uuid, sku text, name text, unit text, category text, reorder_level int, par_level int, active boolean, on_hand int, below_reorder boolean, to_par int, last_movement_at timestamptz)` ordered by category, name, sku | `on_hand = sum(delta)`, `below_reorder = active and on_hand <= reorder_level` (at or below), `to_par = greatest(par_level - on_hand, 0)`. No cost data, so housekeeping may call it. |
+
+Reads: `inventory_items` (RLS: every member). `inventory_movements` carries unit costs: owner, manager, front_desk, accountant, viewer only (housekeeping reads stock through `list_inventory`). Messages: `inventory item not found`, `invalid inventory reason`, `quantity must be a non-zero whole number up to 1000000`, `quantity sign does not match the reason`, `unit cost must be between 0 and 100000000 minor units`, `invalid note`, `invalid idempotency key`, `insufficient stock`, `name must be 1-120 characters`, `unit must be 1-20 characters`, `category must be 1-40 characters`, `sku must be 1-40 letters, digits, dot, dash or underscore`. Audit actions: `inventory.item_created`, `inventory.item_updated`, `inventory.movement_recorded`.
+
+### Staff shifts
+Overlap rule (design choice): the exclusion constraint compares **wall-clock ranges in the property timezone** (`shift_date + starts_at` to `shift_date + ends_at`, plus one day when `ends_at <= starts_at`). A `tstzrange` would need a timezone lookup, which is not immutable and cannot be indexed. Consequences: ranges are half-open (back-to-back shifts are fine), daylight-saving changeovers are ignored (a 23 or 25 hour night), and the same member can be scheduled at the same time on two different properties.
+
+| Function | Returns | Behaviour |
+|---|---|---|
+| `create_shift(p_property_id uuid, p_user_id uuid, p_department text, p_shift_date date, p_starts_at time, p_ends_at time, p_note text default null)` | `uuid` shift id | `p_user_id` must be a member of the organization (`staff member is not a member of this organization`). `p_shift_date` between today - 30 and today + 365 in the property timezone. Zero length and more than 16 hours are refused. Overlap: `shift overlaps an existing shift of this staff member` (P0001). |
+| `cancel_shift(p_shift_id uuid)` | `void` | Sets `status = 'cancelled'` (row kept, slot freed). Twice: `shift is already cancelled`. |
+| `list_shifts(p_property_id uuid, p_from date, p_to date)` | rows `(shift_id uuid, user_id uuid, department text, shift_date date, starts_at time, ends_at time, overnight boolean, status text, note text)` ordered by date, start, user | `security invoker`: RLS returns every shift to owner/manager and only the caller's own shifts to everyone else. Cancelled shifts are included (`status`). Filters by `shift_date`; range at most 366 days (`invalid date range`, `date range is limited to 366 days`). |
+| `get_staffing_summary(p_property_id uuid, p_date date default null)` | `jsonb {property_id, date, departments:{front_desk|housekeeping|maintenance|management|food_beverage|other:{staff, shifts, scheduled_minutes}}, total_staff, housekeeping:{scheduled_staff, open_clean_tasks, in_progress_clean_tasks, dirty_rooms, departures_expected, departures_remaining, stayovers, tasks_per_scheduled_housekeeper}}` | Null date = today in the property timezone. Counts scheduled shifts by `shift_date` (an overnight shift counts on its start day), `staff` = distinct members. Every department is always present. `departures_expected` = reservations with `check_out = date` and status pending/confirmed/checked_in/checked_out, `departures_remaining` = the same without checked_out, `stayovers` = checked_in with `check_in < date < check_out`. `tasks_per_scheduled_housekeeper` = (open + in-progress clean tasks) / scheduled housekeeping staff, one decimal, null when nobody is scheduled. Aggregates only: no names, no guest data. |
+
+Messages: `invalid department`, `shift date and times are required`, `shift date is out of range`, `a shift must not be zero length`, `a shift must not be longer than 16 hours`, `shift not found`. Audit actions: `shift.created`, `shift.cancelled`.
+
+### Forecast and analytics (read-only, deterministic, no machine learning)
+`get_occupancy_forecast(p_property_id uuid, p_from date, p_days int default 30)` returns one row per day, `p_days` 1-90 (`days must be between 1 and 90`), columns:
+`(stay_date date, sellable_rooms int, otb_room_nights int, otb_occupancy_pct numeric, arrivals int, departures int, pickup_avg_additional numeric, history_samples int, no_history boolean, pickup_estimate_room_nights int, pickup_estimate_occupancy_pct numeric, otb_revenue_minor bigint, projected_revenue_minor bigint)`.
+
+Formulas (night D means `check_in <= D < check_out`):
+- `sellable_rooms` = rooms not `out_of_order`/`out_of_service` right now (as `get_dashboard`), the same for every day.
+- `otb_room_nights` (on the books) = reservations with status pending, confirmed, checked_in or checked_out that cover night D. Cancelled and no-show are excluded. `otb_occupancy_pct = round(otb * 100 / sellable, 1)`, 0.0 when nothing is sellable (can exceed 100 if rooms were taken out of service after booking).
+- `arrivals` / `departures` = those reservations with `check_in = D` / `check_out = D` (departures include not yet arrived stays, unlike the dashboard, which counts today's checked-in stays).
+- `otb_revenue_minor` = sum of `total_minor / (check_out - check_in)` over the OTB reservations, integer division, exactly the per-night figure of `get_dashboard`.
+- **Pickup estimate**, with T = today in the property timezone, L = D - T days (stay dates from T on): comparison dates D(k) = D - 7k for k = 1..8 that are already past (D(k) < T) and not before the property's first booking date (earliest `created_at`, property timezone). N(k) = number of OTB-status reservations covering night D(k) whose booking date (`created_at` in the property timezone) lies in (D(k) - L, D(k)], that is, bookings made inside the last L days before that night. `pickup_avg_additional` = mean of N(k) (one decimal), `history_samples` = number of comparison dates. `pickup_estimate_room_nights = min(max(sellable, otb), otb + round(pickup_avg_additional))`. `pickup_estimate_occupancy_pct` likewise.
+- **No history**: when no comparison date qualifies, the estimate equals OTB and `no_history = true`. Past stay dates (before T) are actuals: estimate = OTB, `history_samples = 0`, `no_history = false`. For L = 0 the booking window is empty, so today's estimate equals OTB.
+- `projected_revenue_minor = otb_revenue_minor + (estimate - otb) * ADR`, ADR = `otb_revenue / otb` (integer division) or, with no OTB nights, the mean room type `base_rate_minor`.
+- Limitation: cancellations carry no timestamp, so N(k) counts only reservations that were not cancelled later (a net pickup). Seeded demo reservations all share one `created_at`, so the demo property reports `no_history = true`.
+
+`get_analytics_report(p_property_id uuid, p_from date, p_to date)` returns `jsonb`, range at most 366 days inclusive (`invalid date range`, `date range is limited to 366 days`):
+```
+{ property:{id,name,timezone,currency}, from, to, days, sellable_rooms,
+  totals:{ available_room_nights, room_nights_sold, occupancy_pct, room_revenue_minor, adr_minor, revpar_minor,
+           bookings, cancellations, cancellation_rate_pct, no_shows, average_length_of_stay },
+  by_day:[{date, room_nights_sold, sellable_rooms, occupancy_pct, room_revenue_minor, adr_minor, revpar_minor}],
+  by_room_type:[{room_type_id, code, name, sellable_rooms, room_nights_sold, occupancy_pct, room_revenue_minor, adr_minor, revpar_minor}],
+  by_source:[{source, bookings, cancellations, room_nights_sold, room_revenue_minor, adr_minor, revenue_share_pct}] }
+```
+Definitions (same as `get_dashboard`): `sellable_rooms` = rooms not out_of_order/out_of_service now, applied to every day, `available_room_nights = sellable * days`. `room_nights_sold` = realised stay nights: reservations with status `checked_in` or `checked_out` covering the night; a checked-out stay ends on the date of its `checked_out` history entry when that is earlier than the booked `check_out` (early departure), so for the business date `sold = in_house`. Nights after today therefore report zero (use the forecast for the future). Per-night revenue = `total_minor / booked nights`, integer division (remainder cents are not allocated). `occupancy_pct = round(sold * 100 / available, 1)`, `adr_minor = revenue / sold`, `revpar_minor = revenue / available` (integer division, 0 when the divisor is 0). `by_room_type` uses the rooms of that type for `sellable_rooms` and `sellable * days` as the divisor, ordered by code. `by_source` uses `reservations.source` (direct, phone, walk_in, booking_site, corporate, other), ordered by revenue then source; `revenue_share_pct` is the share of the total. **By arrival date** (`check_in` inside the range, all statuses): `bookings`, `cancellations`, `no_shows`, `cancellation_rate_pct = round(cancelled * 100 / bookings, 1)`, and `average_length_of_stay` (mean booked nights of checked_in/checked_out arrivals, two decimals, 0.0 when none). Tests: `supabase/tests/41_operations_expansion.sql` (the by-source section exists because `reservations.source` exists).
+
 ## Agent tables (Phases 5–6)
 
 | Migration | Tables | Access |
@@ -171,9 +260,10 @@ export DO_NOT_TRACK=1
 npx supabase db reset            # applies all migrations to the local stack
 bash supabase/tests/run.sh       # psql, one rolled-back transaction per file; optional arg filters files
 ```
-Files: `01_identity` (profiles, role guard, anon lockout, structural checks), `02_isolation` (two tenants, roles, forged ids), `03_reservations` (double booking, constraints, transitions; fixtures are inserted by a privileged helper because clients can no longer insert), `04_dashboard` (hand-computed fixture), `05_create_organization`, `06_promote_super_admin`, `07_security_review_fixes`, `08_pii_restriction` (ADR-014, no client writes), `09_reservation_rpcs` (pricing, availability, validation, workflow, roles, cross-tenant), `10_folio` (ledger, idempotency, card-number rejection, append-only, roles, cross-tenant), `11_housekeeping`, `12_ai_usage` (plus structural checks: anon execute, search_path, RLS), `13_demo_operations`. Shared fixture for 08+: `_fixture_ops.sql`. Override the target with `DATABASE_URL`.
+Files: `01_identity` (profiles, role guard, anon lockout, structural checks), `02_isolation` (two tenants, roles, forged ids), `03_reservations` (double booking, constraints, transitions; fixtures are inserted by a privileged helper because clients can no longer insert), `04_dashboard` (hand-computed fixture), `05_create_organization`, `06_promote_super_admin`, `07_security_review_fixes`, `08_pii_restriction` (ADR-014, no client writes), `09_reservation_rpcs` (pricing, availability, validation, workflow, roles, cross-tenant), `10_folio` (ledger, idempotency, card-number rejection, append-only, roles, cross-tenant), `11_housekeeping`, `12_ai_usage` (plus structural checks: anon execute, search_path, RLS), `13_demo_operations`, `41_operations_expansion` (work orders, inventory, shifts, forecast, analytics, structure checks). Shared fixture for 08+: `_fixture_ops.sql`. Override the target with `DATABASE_URL`.
 
 ## Limitations and open points
+- Phase 10: no demo seed for work orders, inventory or shifts (the new tables start empty). `staff_shifts` overlap is checked on property wall-clock time (see Staff shifts), not across properties. Inventory has no purchase orders, suppliers or valuation. Work orders have no attachments or comments; the status note is stored once (resolved/cancelled) and in the audit row. `profiles` are not readable by co-workers, so UIs show bare user ids for assignees and shift members, as for housekeeping.
 - No payment data of any kind is stored beyond method and an external reference. No taxes are modelled yet (room charges only; `tax` is an allowed charge category). Pricing is nights x `base_rate_minor`; rate plans, seasons and length-of-stay rules are not implemented.
 - Reservations cannot be edited after creation (dates, guest, occupancy): there is no `modify_reservation` RPC yet, and room moves/upgrades for in-house guests are not implemented. Early departure does not refund unused nights automatically; a manager uses `adjust_folio`.
 - Availability counts rooms by their *current* status (no maintenance calendar). Creating a guest through `create_reservation` always inserts a new guest row (no email de-duplication).
