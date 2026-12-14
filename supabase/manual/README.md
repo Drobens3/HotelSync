@@ -23,7 +23,7 @@ Stores the HMAC secret that the database uses to accept AI usage records (migrat
 
 1. Generate a random value of at least 32 characters on your computer (`openssl rand -hex 32`).
 2. Put it in Netlify (environment variable, Functions scope) and in the script's single `v_secret` line.
-3. Run the script in the SQL Editor. Expected: `NOTICE: ai_usage_signing_secret stored`. Clear the editor tab.
+3. Run the script in the SQL Editor. Expected: `NOTICE: ai_usage_signing_secret stored`. Clear the editor tab. Don't save the query as a snippet, and delete it from saved snippets or history if the editor kept it (Vera F6). Alternatively, create the secret named `ai_usage_signing_secret` on the dashboard's Vault page.
 
 The value lives encrypted in Supabase Vault. Never commit it and never paste it into a chat. Until both copies
 are set, AI chat stays off (it is also off until `AI_LIVE_ENABLED=true`).

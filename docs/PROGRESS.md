@@ -358,3 +358,54 @@ These are on `claude/wizardly-newton-irlke2`; GitHub confirmed each push.
 ### Next phase
 - **Phase 8:** hosted deployment and verification. This is blocked on the owner's accounts.
 - **Phase 9:** the university demonstration ([DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md)).
+
+## Phase 8 — Cost controls, hardening and deployment preparation
+
+**Status:** preparation complete (local); the hosted deployment waits on the owner's free Netlify/Supabase accounts · **Date:** 2026-12-14 · **Authorized by the owner:** decisions 1–3 of 2026-12-14 ("server-signed usage records…", "$0.50 development / $0.25 hotel daily caps, live API spending disabled by default, no automatic background AI requests, mocked API responses during testing", "keep .tsx, .md and .json files available for modification, with strict path restrictions, security validation, diff previews and mandatory human approval"; free tiers only; push completed work to main).
+
+### Completed
+- **Live AI is off by default** (ADR-013).
+  - No Claude request is sent unless `AI_LIVE_ENABLED` is exactly `true` **and** `ANTHROPIC_API_KEY` and `AI_USAGE_SIGNING_SECRET` are set.
+  - The UI and API say why AI is unavailable (`ai_disabled_reason`).
+  - There are no background or scheduled AI functions.
+  - Every test uses a mocked Claude.
+- **Daily caps (owner decision):**
+  - US$0.50 for development agents;
+  - US$0.25 per hotel;
+  - US$0.25 across all hotels together.
+  - All are configurable in Netlify.
+- **Server-signed usage, reserve then settle** (ADR-016; closes Vera M2/M4 and second-review F2/F4).
+  - Before every Claude call the database reserves the call's worst-case cost.
+  - The reservation is signed (HMAC-SHA256) and checked atomically against the caps and a rate limit of 60 per user per 10 minutes.
+  - After the call it is settled to the real cost.
+  - Members cannot forge, replay or stretch usage, and no call starts without a reservation.
+- **Development Agent Console content checks** (Vera M5; the owner kept `.tsx`/`.md`/`.json`).
+  - `codeSafety.ts` refuses dangerous content at creation, on the detail view and at both approval stages. A tokenizer pass catches the obfuscation Vera demonstrated.
+  - TSX proposals carry a "Contains executable code" badge.
+  - Repository text is defanged (L5).
+  - The landing feature list is now **data** (`public/content/landing-features.json`). Its component is not console-editable, so no console-editable code runs in the signed-in browser.
+- **Deployment preparation (Finn)**
+  - CSP: `img-src 'self'`, no wss, no Open-Meteo in `connect-src`, and a build-time meta policy that pins `connect-src` to the exact Supabase project origin.
+  - `scripts/check_netlify_toml.py` (30 rules).
+  - `scripts/verify_deploy.mjs`: a read-only post-deploy check, including the CSP pin and service-role JWT detection.
+  - [DEPLOYMENT.md](DEPLOYMENT.md) §10 free-tier limits and §11 verification.
+- **Loopback-only test URL overrides** (L3) and invalid pending proposals that cannot be approved (L4).
+
+### Agents, waves and handoffs
+| Wave | Agents | Work | Handoff |
+|---|---|---|---|
+| 1 | **Kai** (main session), **Nova**, **Finn**, *in parallel* | Signed usage, live switch and caps (Kai) · console content checks (Nova) · CSP, deploy checks and free-tier docs (Finn) | → full verification → Vera |
+| 2 | **Vera** (security gate) | Reviewed wave 1 | GO with conditions C1–C3 (below) |
+| 3 | **Kai**, **Nova**, **Finn**, *in parallel* | Kai: reserve-then-settle (C2/F2/F4) and data-only landing features (C1a) · Nova: tokenizer hardening (C1b) · Finn: pinned CSP (C3) and JWT detection (F7) | → full verification → Vera re-review |
+
+Usage-limit and stop-hook interruptions: the work in progress was pushed as labelled **WIP** commits (`419b367`, `c38a9c9`, `2d3a3d4`) on the feature branch only. Verified states follow them.
+
+### Peer reviews
+- **Vera, second review (wave 2): GO with conditions.**
+  - **F1 (medium):** the new live-imported allow-listed TSX made console checks the only barrier, and two obfuscated PoCs passed them. Fixed by making the landing text data-only and by Nova's hardening.
+  - **F2 (medium):** spend could go unrecorded once the record rate limit was hit. Fixed by reserve-then-settle.
+  - **F3 (low):** the CSP wildcard allowed any Supabase project. Fixed by the build-time pin.
+  - **F4 (low):** an unsigned platform-spend oracle. Dropped.
+  - **F5 (low):** the 3-characters-per-token estimate. Documented trade-off.
+  - **F6 (low):** the owner's SQL-editor secret paste. A DEPLOYMENT/manual note was added.
+  - **F7 (info):** the JWT role check. Fixed.

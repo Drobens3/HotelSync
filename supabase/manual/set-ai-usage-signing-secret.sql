@@ -7,7 +7,10 @@
 -- 2) Set the SAME value as the Netlify environment variable AI_USAGE_SIGNING_SECRET (Site configuration >
 --    Environment variables; scope: Functions), and paste it into v_secret below (the only line you edit).
 -- 3) Run the whole script. Expected: NOTICE "ai_usage_signing_secret stored". Then clear the value from the
---    editor tab. Re-running replaces the stored value (rotate the Netlify variable at the same time).
+--    editor tab, and do NOT save this query as a snippet; delete it from saved snippets/query history if the
+--    editor kept it (Vera F6). Alternative: create a secret named ai_usage_signing_secret in the dashboard's
+--    Vault page instead of running this script. Re-running replaces the stored value (rotate the Netlify
+--    variable at the same time).
 -- Without this secret, usage recording fails closed and the Functions refuse to call Claude.
 -- =====================================================================================
 do $$
