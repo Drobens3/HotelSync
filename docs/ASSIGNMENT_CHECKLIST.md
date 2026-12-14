@@ -1,12 +1,12 @@
 # University Assignment Checklist
 
 Status values: **Done** (evidence linked and verified) · **In progress** · **Not started** · **Blocked** (reason given) · **Waiting on owner**.
-A requirement is marked Done only when it has evidence. Last updated: 2026-12-14, at the end of Phase 3.
+A requirement is marked Done only when it has evidence. Last updated: 2026-12-14, at the end of Phases 4–7.
 
 | # | Requirement | Status | Implementation file / evidence | Verification method | Remaining work |
 |---|---|---|---|---|---|
 | 1 | Application idea | Done | `README.md`, `CLAUDE.md` (HotelSync AI hotel PMS) | Review | — |
-| 2 | Free external API selected | Done | Open-Meteo: `docs/research/open-meteo.md`, ADR-007 | Live calls recorded in `knowledge/api-integration-engineer/examples/01…03` | Integrate in app (Phase 4) |
+| 2 | Free external API selected | Done | Open-Meteo: `docs/research/open-meteo.md`, ADR-007; in the app: `netlify/functions/weather.mts`, `src/components/WeatherCard.tsx` (with attribution) | `live-weather.mts`, `live-weather-e2e.mts` against the real API (PASSED); unit tests mocked | — |
 | 3 | GitHub repository | Done | https://github.com/Drobens3/HotelSync (branch `claude/wizardly-newton-irlke2`) | `git push` confirmed by remote | Merge to `main` needs owner authorization |
 | 4 | Claude Code used for development | Done | Commit trailers and session link in git history | `git log` | — |
 | 5 | Official documentation research | Done | `docs/research/*.md` (10 topics + repo review) | Each doc lists sources, date, findings, limitations, blockers | Partial blockers listed in each doc (e.g. some OWASP detail pages) |
@@ -18,30 +18,30 @@ A requirement is marked Done only when it has evidence. Last updated: 2026-12-14
 | 11 | Agent models assigned | Done | `model:` in agent files; `docs/agent-brains.md` | Validator (allowed aliases) | Re-verify model IDs before Phase 6 |
 | 12 | Agent personalities and names | Done | Agent files, `docs/agent-brains.md` | Review | — |
 | 13 | Agent-brains documentation | Done | `docs/agent-brains.md` (alias → API model ID mapping) | Review | — |
-| 14 | **Pre-build agent interviews** | **Waiting on owner** | Prompts: `docs/INTERVIEWS.md`. The owner authorized Phase 3 on 2026-12-14 | Owner screenshots in `docs/evidence/interviews/` | Owner runs the interviews and saves screenshots |
+| 14 | **Pre-build agent interviews** | In progress (screenshots: waiting on owner) | Prompts: `docs/INTERVIEWS.md`. The answers of Rowan, Miles, Vera, Pip and Ellis are saved in `docs/evidence/interviews/`; the owner's "no" on PII became ADR-014 | Real subagent runs, saved verbatim | Owner captures screenshots of the conversation |
 | 15 | Supabase authentication | Done (local stack) | `supabase/config.jsonc`, `src/lib/auth.tsx`, migrations `…000001_identity.sql` | `e2e/auth.spec.ts` against real GoTrue (local) | Hosted project + hardening (owner, DEPLOYMENT.md §4) |
 | 16 | Email/password login | Done (local stack) | `src/routes/{Signup,Login,ResetPassword,UpdatePassword,AuthCallback}.tsx` | e2e: sign-up → Mailpit confirmation → login, wrong password, reset email | Verify on the hosted project |
 | 17 | Google sign-in | In progress | Google button + PKCE redirect; provider configured via env in `supabase/config.jsonc` | Request shape tested; the redirect to Google is skipped locally (sandbox TLS), so real Google login is untested | Owner creates Google OAuth client and enables the provider in hosted Supabase |
 | 18 | One authorized super administrator | Done (local stack) | `supabase/manual/promote-super-admin.sql`; `/admin` guard | `06_promote_super_admin.sql`, `e2e/security.spec.ts` (second promotion refused) | Owner runs the script once on the hosted project |
 | 19 | Development orchestrator | Done (definition) | `.claude/agents/orchestrator.md`, skill `agent-orchestration` | Wave-planner example executed | Use in Phases 3–9 with recorded waves |
-| 20 | Parallel agent execution | In progress | Phase 3: Ellis/Alex/Finn in parallel, then Quinn/Vera, then Ellis/Alex (`PROGRESS.md`) | Agent reports summarized in PROGRESS.md | Continue every phase |
-| 21 | Peer reviews | In progress | Vera's review and re-review (`SECURITY.md`); Quinn's test review | Findings fixed and re-verified | Continue every phase |
+| 20 | Parallel agent execution | Done | Phase 3 waves; Phases 4–7: 5 interviews in parallel, then Ellis/Miles/Pip/Atlas/Nova in parallel, then two full-stack agents (`PROGRESS.md`) | Agent reports summarized in PROGRESS.md | Continue in Phases 8–9 |
+| 21 | Peer reviews | In progress | Vera's Phase 3 review and re-review (GO); Vera's Phase 4–7 review (`PROGRESS.md`); Quinn's test review; validators that cross-check agent tools against SQL | Findings fixed and re-verified | Re-review after any fixes |
 | 22 | Netlify deployment | In progress (configured, not deployed) | `netlify.toml`, `netlify/functions/`, `docs/DEPLOYMENT.md` | Unit + live function tests; header delivery unverified until deploy | Owner connects Netlify; merge to `main` needs authorization |
-| 23 | PWA installation | Not started | Manifest + service worker examples executed (Chromium) | — | Phase 7 |
-| 24 | Offline fallback | Not started (example done) | `knowledge/pwa-mobile-engineer/examples/02-service-worker-offline/` | Playwright Chromium run | Phase 7 in the real app |
-| 25 | Development Agent Console | Not started | Design: ADR-004/005/006; examples in `knowledge/agent-console-engineer/` | — | Phase 6 |
-| 26 | Individual agent conversations (console) | Not started | Request builder example | — | Phase 6 (needs `ANTHROPIC_API_KEY`) |
-| 27 | Code-change proposals | Not started (schema done) | `…/02-structured-proposal-schema` | Executed validation | Phase 6 |
-| 28 | Diff previews | Not started | — | — | Phase 6 |
-| 29 | Human approval | Not started (workflow example done) | `…/01-mocked-atomic-commit` | Executed against a mocked GitHub API | Phase 6 |
-| 30 | GitHub commits from approved changes | Not started | Same mocked example | — | Phase 6 (needs `GITHUB_TOKEN`) |
-| 31 | Automatic redeployment | Not started | — | — | Phase 6/8 (Netlify connected to `main`) |
-| 32 | How It Works page | Not started | — | — | Phase 7 |
-| 33 | Resources page | Not started | Verified link list exists in `docs/research/*` | — | Phase 7 |
-| 34 | Browser testing (real browsers) | In progress | `e2e/*.spec.ts` (Playwright, Chromium) against the real local stack | 29 passed, 1 skipped (PROGRESS.md) | WebKit/Safari; hosted deploy |
-| 35 | Mobile testing | In progress | `e2e/layout.mobile.spec.ts` (Pixel 7 emulation): tab bar, 44×44 targets, no overflow | Passed | Real devices (owner); WebKit unavailable here |
-| 36 | Security testing | In progress | SQL security tests (7 files, 178 checks), `e2e/security.spec.ts`, Vera's exploit review | All passing; Vera verdict GO | Hosted config; Phase 4+ features |
+| 23 | PWA installation | Done (Chromium) | `public/manifest.webmanifest`, `public/sw.js`, icons; install guidance on How It Works | `e2e/pwa.spec.ts`: manifest installable, SW controls the page (14 passed) | Real iPhone/Android install by the owner |
+| 24 | Offline fallback | Done | `public/offline.html`, cached app shell, `OfflineBanner` | `e2e/pwa.spec.ts` offline tests (Chromium desktop + Pixel 7) | — |
+| 25 | Development Agent Console | Done (local; Claude/GitHub mocked) | `/agents` (`src/routes/AgentsConsole.tsx`), `netlify/functions/dev-*.mts`, `docs/AGENT_CONSOLE.md` | `21_dev_console.sql`, unit tests, `live-dev-console.mts` (PASSED) | Owner sets `ANTHROPIC_API_KEY` + `GITHUB_TOKEN` in Netlify |
+| 26 | Individual agent conversations (console) | Done (mocked Claude) | One chat per agent, loading its instructions, knowledge and skills | `AgentsConsole.test.tsx`, live script with mocked Claude | Real call after the key is set |
+| 27 | Code-change proposals | Done | Structured proposals with the path allow-list | Unit + SQL tests | — |
+| 28 | Diff previews | Done | Unified diff against the GitHub base in the console | `AgentsConsole.test.tsx` | — |
+| 29 | Human approval | Done | Approval by exact hash; single use; expires (SQL) | `21_dev_console.sql`, live script (replay refused) | — |
+| 30 | GitHub commits from approved changes | Done (mocked GitHub) | Atomic Git Data API commit, fast-forward only | Live script against a mocked GitHub API | Real commit after the owner sets `GITHUB_TOKEN` |
+| 31 | Automatic redeployment | Waiting on owner | A commit to the production branch triggers a Netlify build; the console shows deploy status when configured | — | Owner connects Netlify to the repository |
+| 32 | How It Works page | Done | `src/routes/HowItWorks.tsx` (`/how-it-works`) | `e2e/a11y.spec.ts` (renders, 0 axe violations) | — |
+| 33 | Resources page | Done | `src/routes/Resources.tsx` (`/resources`), official links from `docs/research/*` | `e2e/a11y.spec.ts` (Open-Meteo link, 0 axe violations) | — |
+| 34 | Browser testing (real browsers) | Done (Chromium) | `e2e/*.spec.ts` against the real local stack | 40 passed, 1 skipped; PWA 14 passed (PROGRESS.md) | WebKit/Safari; hosted deploy |
+| 35 | Mobile testing | Done (emulation) | Pixel 7 emulation in the main and PWA suites | Passed | Real devices (owner) |
+| 36 | Security testing | Done (local) | 15 SQL test files (653 checks), `e2e/security.spec.ts`, `operations.spec.ts` (housekeeping without PII), `live-hotel-agents.mts` (prompt injection, role, hash, replay), Vera's reviews | All passing | Hosted configuration |
 | 37 | Documentation and evidence of collaboration | In progress | `docs/`, `PROGRESS.md`, `DECISIONS.md` | `scripts/validate_docs.py` | Continues every phase |
-| 38 | Hotel operations agents (15) — separate runtime system | In progress | Prototype registry `backend/app/agents/registry.py` (all marked planned) | — | Phase 5: names, models, prompts, knowledge folders, runtime |
+| 38 | Hotel operations agents (15) — separate runtime system | Done (local; Claude mocked) | `hotel-agents/` (registry, tools, prompts), `knowledge/hotel/`, runtime `netlify/lib/hotelAgents/`, UI `/hotel-agents`, `docs/AI_AGENTS.md` | `validate_hotel_agents.py`, `31_hotel_agents.sql`, unit tests, `live-hotel-agents.mts` 16/16 | Real Claude calls after the owner sets the key |
 | 39 | Demo hotel data (HotelSync Grand Hotel) | Done | `private.seed_demo_property` through `create_organization(..., true)` (ADR-012) | `05_create_organization.sql`, e2e dashboard (150 rooms) | — |
 | 40 | `netlify.toml` (mandatory path) | Done | `netlify.toml` | Knowledge validator 9/9, `tomllib` | Verify on the first deploy |

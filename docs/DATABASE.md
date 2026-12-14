@@ -136,6 +136,15 @@ Idempotency: a repeated key with the same folio, type and amount returns the ori
 ### AI usage recording
 `private.record_ai_usage(p_org, p_user, p_kind, p_agent_id, p_model, p_input_tokens, p_output_tokens, p_cost_usd_micros) returns uuid` is a definer function with **no client EXECUTE and no public wrapper**. A runtime that only holds the user's JWT (ADR-011) therefore cannot call it yet; see the open points.
 
+## Agent tables (Phases 5–6)
+
+| Migration | Tables | Access |
+|---|---|---|
+| `20261217000001_hotel_agents.sql` | `hotel_agent_conversations`, `hotel_agent_messages`, `hotel_agent_proposals` | RLS on all three. Clients have **SELECT only**: conversations and messages to their creator, or to owners and managers of the organization; proposals to members who created them, owners and managers, or members whose role may approve that tool. Writes go only through `security invoker` wrappers over `private.*_impl` definer functions (`search_path=''`): `create_hotel_agent_conversation`, `add_hotel_agent_message`, `record_hotel_agent_tool_call` (audit), `create_hotel_proposal` (the server computes the args hash), `approve_hotel_proposal` (checks role, status, expiry and hash, then consumes atomically: single use), `reject_hotel_proposal`, `expire_hotel_proposal`, `mark_hotel_proposal_result`. Tool roles and approver roles are fixed in SQL (`private.hotel_tool_roles`, `private.hotel_tool_approvers`), so a changed JSON file cannot widen them. Tests: `supabase/tests/31_hotel_agents.sql`. |
+| `20261216000001_dev_agent_console.sql` | `dev_agent_conversations`, `dev_agent_messages`, `dev_change_proposals` | super_admin only (checked in `profiles`); no client INSERT/UPDATE; hash-bound, single-use, expiring approval. Details: [AGENT_CONSOLE.md](AGENT_CONSOLE.md). Tests: `supabase/tests/21_dev_console.sql`. |
+
+AI spend is written only through `public.record_ai_usage`, a validated invoker wrapper (ADR-015), and read with `ai_spend_today`.
+
 ## Manual super admin promotion
 `supabase/manual/promote-super-admin.sql` (see `supabase/manual/README.md`). `supabase/seed.sql` creates no data.
 
@@ -151,7 +160,7 @@ Files: `01_identity` (profiles, role guard, anon lockout, structural checks), `0
 - No payment data of any kind is stored beyond method and an external reference. No taxes are modelled yet (room charges only; `tax` is an allowed charge category). Pricing is nights x `base_rate_minor`; rate plans, seasons and length-of-stay rules are not implemented.
 - Reservations cannot be edited after creation (dates, guest, occupancy): there is no `modify_reservation` RPC yet, and room moves/upgrades for in-house guests are not implemented. Early departure does not refund unused nights automatically; a manager uses `adjust_folio`.
 - Availability counts rooms by their *current* status (no maintenance calendar). Creating a guest through `create_reservation` always inserts a new guest row (no email de-duplication).
-- `private.record_ai_usage` has no caller that works under ADR-011 (JWT only). The Phase 5 runtime needs either a tightly validated public wrapper (accepting that a member could inflate its own organization's spend) or an ADR for a restricted service credential. `public.dev_ai_usage` (migration 20261216000001, Nova) overlaps with `ai_usage` rows of kind `dev`; consolidate before Phase 5.
+- **Resolved (ADR-015):** AI usage is recorded through the validated invoker wrapper `public.record_ai_usage`. A member could inflate their own organization's spend figure; that only makes the cap stricter and was accepted. Development-agent usage is recorded once, as `ai_usage` rows of kind `dev`, through `record_dev_ai_usage`.
 - `public.room_stays` is a non-invoker view by design (see RLS matrix).
 - `organization_members` can still be inserted directly by owner/manager (RLS-limited, audited). An invitation/accept flow is required before any member-management UI ships.
 - Room attributes other than status (number, floor, type) cannot be edited by clients; room types cannot change `code`. Deleting an organization/property is impossible once ledgers or audit rows exist (append-only triggers); no delete feature is offered.

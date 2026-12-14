@@ -40,7 +40,10 @@ The full two-sentence personalities, purposes, allowed roles and budget shares a
 
 **Roles (ADR-014).** An agent whose tools return guest identity (`list_arrivals`, `list_departures`, `get_reservation`, `find_guest`, `get_folio`, `create_reservation`) is offered only to `owner`, `manager`, `front_desk` and `accountant`. Housekeeping, Concierge, Analytics and Maintenance have no PII tool. That is why they can be offered to `housekeeping` or `viewer`. The validator enforces this. At request time, the runtime offers the model only the intersection of the agent's tools and the tools whose `roles` include the user's membership role. For example, `adjust_folio` is not offered to a `front_desk` user chatting with Billing.
 
-## Runtime design (contract for the runtime builder)
+## Runtime design (implemented in Phase 5)
+
+The runtime is in `netlify/lib/hotelAgents/` and `netlify/functions/hotel-agents*.mts`. Its tables are in migration `20261217000001_hotel_agents.sql` (`hotel_agent_conversations`, `hotel_agent_messages`, `hotel_agent_proposals`, plus `approve_hotel_proposal`, which is atomic, single-use, hash-bound and expiring). The UI is `src/routes/HotelAgents.tsx` at `/hotel-agents`. Evidence: `supabase/tests/31_hotel_agents.sql`, `netlify/lib/hotelAgents/hotelAgents.test.ts`, `src/routes/HotelAgents.test.tsx` and the live script `netlify/tests/live-hotel-agents.mts` (real local Supabase, mocked Claude, 16/16 PASS). No real Claude call has been made yet, because no API key exists in the build environment. The budget variable is `AI_DAILY_BUDGET_CENTS_HOTEL_AGENTS` (ADR-013). The contract below is what was built.
+
 
 1. **Request.** `POST /api/hotel-agents/chat` (Netlify Function). The function verifies the Supabase JWT, loads the caller's membership role for the active organization from `organization_members` (never from `user_metadata`), and rejects the request if the role is not in the agent's `allowed_roles` or if the agent's status does not allow chat.
 2. **Claude call.** `POST /v1/messages` with `model` = `model_id`, `max_tokens` = `max_output_tokens`, and `system` = the prompt file. The prompt is the static prefix, so it gets a cache breakpoint. `tools` is the role-filtered list sent in the wire format `{name, description, input_schema, strict: true}`. Strip every other key from `tools.json`. Use `tool_choice: {"type":"auto"}`, because `any` and `tool` are rejected on current models ([research/claude-api.md](research/claude-api.md)). Guest-originated text and tool results are wrapped in `<untrusted>` tags.
@@ -55,9 +58,9 @@ The full two-sentence personalities, purposes, allowed roles and budget shares a
    - Only then does the RPC run, as the approver.
    - If the args change, a new proposal is needed. Rejected or expired proposals never execute.
 5. **Budgets (ADR-013).** Before each call:
-   - Check today's spend for hotel agents against `AI_DAILY_BUDGET_USD_HOTEL` (default $2). Check the agent's slice too: `daily_budget_share` × cap.
+   - Check today's spend for hotel agents against `AI_DAILY_BUDGET_CENTS_HOTEL_AGENTS` (default 200 = $2). *As built:* only the organization-wide cap is enforced. The per-agent slice (`daily_budget_share` × cap) is loaded but not enforced yet (open item).
    - Record `usage` (input, output and cache tokens) per call. Ellis's WIP migration `20261215000005_ai_usage.sql` provides the table `public.ai_usage` and `public.ai_spend_today(p_kind, p_org)`.
-   - Stop the tool loop after 4 tool rounds per user message.
+   - Stop the tool loop after a fixed number of tool rounds per user message. *As built:* `MAX_TOOL_ROUNDS = 5` in `handlers.ts`.
    - Never retry spend-cap errors.
 6. **Audit.** Write an `audit_logs` row for every tool call (agent, tool, args hash, result status), every proposal, every approval or rejection, and every execution. Never log full PII or prompts.
 
@@ -106,9 +109,11 @@ Prompt caching of the static prefix would lower these figures. Sonnet cache read
 
 ## Open items
 
+- Per-agent budget slices (`daily_budget_share`) are not enforced yet; only the hotel-wide daily cap is.
+
 - `rpc_args` were reconciled against Ellis's **uncommitted** Phase 4 migrations (`20261215000004_workflow_rpcs.sql`). The validator re-checks all 14 RPC-backed tools against the SQL signatures on every run, so a later rename fails loudly.
-- **Conflict for Kai/Vera:** a comment in Ellis's migration above `adjust_folio` says "Never an AI tool: adjustments need a human decision". The `financial-data-integrity` skill says agents "may draft but never finalize financial adjustments without approval". Kai's brief lists `adjust_folio`. It is kept here as a proposal only: it runs as the approving owner, manager or accountant, and the SQL checks that role. If Vera prefers Ellis's stricter reading, remove it from `billing.tools` (one line), and the validator will keep the rest consistent.
-- No table exists yet for hotel-agent proposals and approvals (`hotel_agent_*`, ADR-003). The runtime builder and Ellis must add one with `payload_sha256`, `expires_at`, `status`, requester and approver.
+- **Resolved:** `adjust_folio` is **not** an agent tool (Ellis's stricter reading). The earlier note follows for the record. **Conflict for Kai/Vera:** a comment in Ellis's migration above `adjust_folio` says "Never an AI tool: adjustments need a human decision". The `financial-data-integrity` skill says agents "may draft but never finalize financial adjustments without approval". Kai's brief lists `adjust_folio`. It is kept here as a proposal only: it runs as the approving owner, manager or accountant, and the SQL checks that role. If Vera prefers Ellis's stricter reading, remove it from `billing.tools` (one line), and the validator will keep the rest consistent.
+- **Resolved:** the proposal and approval tables now exist (`hotel_agent_proposals`, migration `20261217000001`).
 - Agents cannot use `check_in` overrides or `check_out` with an open balance, because `rpc_args` pins them to `false`. Those flows stay in the human UI.
 - Atlas (agent-builder) added three tools to the brief's list: `get_reservation`, `list_housekeeping_tasks` (needs a Phase 4 table) and `list_audit_events`.
 - Enums mirror the SQL checks: `source`, payment `method` (`card_external`), charge `category` (without `tax`, which only the server posts), task status and type, and room status (without `occupied` for writes).

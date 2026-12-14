@@ -7,7 +7,15 @@ HotelSync is both a hotel PMS designed to become a commercial SaaS product and a
 - GitHub;
 - Claude Code with a documented, interviewed team of AI development agents.
 
-> **Status:** Phases 1–3 are complete. Phase 3, the application foundation (auth, tenancy, dashboard, demo hotel), runs and is tested against a local Supabase stack. **It is not deployed yet.** See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status:** Phases 1–7 are complete and tested against a local Supabase stack:
+> - the foundation;
+> - reservations, front desk, folios and housekeeping;
+> - Open-Meteo weather;
+> - the 15 hotel operations agents with human approval;
+> - the Development Agent Console;
+> - the PWA and the public pages.
+>
+> **It is not deployed yet.** Claude and GitHub have been exercised only with mocks until the owner sets the keys in Netlify. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## What's here
 | Path | Contents |

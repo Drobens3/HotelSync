@@ -183,8 +183,30 @@ All of these are super_admin only, are `security invoker` wrappers around `priva
 
 Clients have no INSERT or UPDATE privilege on `dev_change_proposals`.
 
-## Planned endpoints
-| Phase | Endpoint | Purpose |
+## Hotel operations agents (Phase 5)
+
+Every request needs `Authorization: Bearer <Supabase access token>`. The function reads the caller's role from `organization_members`, and every database call runs as that user under RLS. Errors use `{error:{code,message}}`.
+
+| Method and path | Body / query | Result |
 |---|---|---|
-| 4 | reservation / check-in / check-out / folio RPCs | Audited workflows, server-computed totals |
-| 5 | `/api/hotel-agents/*` | Hotel operations agents (tenant-scoped tools, approvals) |
+| `GET /api/hotel-agents?organization_id=` | — | `{role, ai_configured, budget_cents, spent_today_micro_usd, budget_exceeded, agents:[{id,name,title,personality,purpose,model,status,tools:[{name,kind,requires_approval,can_approve}]}], unavailable_agents:[{id,name,title,reason}]}`. Non-members get 404 |
+| `POST /api/hotel-agents/chat` | `{organization_id, property_id, agent_id, message, conversation_id?, guest_message?}` | `{conversation_id, agent_id, reply, proposals, tool_calls, stop_reason, budget_stopped, usage}` |
+| `GET /api/hotel-agents/proposals?organization_id=` | — | `{proposals:[{id,tool,args,args_sha256,summary,status,expires_at,…,can_approve}]}`. Expired proposals are reported as `expired` |
+| `POST /api/hotel-agents/proposals/:id/approve` | `{sha256}`: the exact `args_sha256` shown | `{proposal, outcome}`. The action runs as the approver |
+| `POST /api/hotel-agents/proposals/:id/reject` | `{}` | `{proposal, outcome:null}` |
+
+**Chat errors:**
+- `503 ai_not_configured`: there is no `ANTHROPIC_API_KEY`.
+- `429 budget_exceeded`: the daily cap is reached.
+- `403`: the role may not use this agent.
+- `400 invalid_request`.
+
+**Approval errors:** `409` for a wrong hash, a proposal that is no longer pending, or a replay. Expired proposals cannot be approved.
+
+`guest_message` is stored and passed to Claude only as delimited untrusted data. It can never add tools.
+
+**Tests:** `netlify/lib/hotelAgents/hotelAgents.test.ts` (mocked), `supabase/tests/31_hotel_agents.sql`, and `netlify/tests/live-hotel-agents.mts` (real local Supabase, mocked Claude).
+
+## Phase 4 workflow RPCs
+
+Reservation, check-in/out, folio and housekeeping RPCs (`search_availability`, `create_reservation`, `check_in`, `check_out`, `post_charge`, `record_payment`, `update_room_status`, …) are documented with their roles and errors in [DATABASE.md](DATABASE.md). They are `security invoker` wrappers, prices and totals are computed by the server, and every change writes an `audit_logs` row.

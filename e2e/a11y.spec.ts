@@ -46,3 +46,13 @@ test("axe WCAG 2.x A/AA: operations screens (front desk, reservations, new reser
   await scan("/housekeeping", () => expect(page.getByTestId("hk-room").first()).toBeVisible(), ti);
   await scan("/guests", () => expect(page.getByTestId("guest-row").first()).toBeVisible(), ti);
 });
+
+test("axe WCAG 2.x A/AA: public /how-it-works", async ({}, ti) => {
+  await scan("/how-it-works", () => expect(page.getByRole("heading", { level: 1, name: "How HotelSync works" })).toBeVisible(), ti);
+  await expect(page.getByRole("heading", { name: "Install HotelSync on your phone" })).toBeVisible();
+});
+
+test("axe WCAG 2.x A/AA: public /resources lists official Open-Meteo links", async ({}, ti) => {
+  await scan("/resources", () => expect(page.getByRole("heading", { level: 1, name: "Resources" })).toBeVisible(), ti);
+  await expect(page.getByRole("link", { name: /Open-Meteo forecast API/ })).toHaveAttribute("href", "https://open-meteo.com/en/docs");
+});

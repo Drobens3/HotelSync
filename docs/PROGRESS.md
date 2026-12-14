@@ -236,3 +236,121 @@ Phase 4, core hotel management:
 - the folio ledger;
 - housekeeping;
 - the Open-Meteo integration.
+
+---
+
+## Phases 4–7 — Core hotel management, hotel operations agents, Development Agent Console, PWA and public pages
+
+**Status:** complete (local), not deployed · **Date:** 2026-12-14 · **Authorized by the owner:** "continue with next phase and try to make it quick while meeting all the requests"
+
+The owner asked for speed, so Kai ran Phases 4–7 as one programme. Their work was largely independent: database, weather, PWA, agent definitions and console.
+
+### Completed
+- **Phase 4: core hotel management**
+  - **Guest PII lockdown (ADR-014, the owner's answer "no").** Housekeeping and viewer roles cannot read guests or reservation guest data. They see rooms through the `room_stays` view, which has no names or contact details.
+  - **Workflow RPCs with server-side pricing.** Totals are computed by the server; clients lost INSERT/UPDATE on `reservations`.
+    - `search_availability`, `create_reservation`, `cancel_reservation`, `assign_room`.
+    - `check_in`, which posts the nightly charges and opens the folio.
+    - `check_out`, which requires a zero balance.
+    - `mark_no_show`.
+  - **Append-only folio ledger:** `get_folio`, `post_charge`, `record_payment`, `record_refund`, `adjust_folio`. Money is in integer minor units. Runs of 13 or more digits are refused, so card numbers cannot be stored.
+  - **Housekeeping:** room status changes and cleaning tasks (create/start/complete). Check-out creates a cleaning task.
+  - **Screens:** Front Desk (arrivals, in-house, departures), Reservations (list/search, new reservation through an availability search, detail with actions and folio), Guests, Housekeeping, and Rooms with status control. Each screen is guarded by role.
+  - **Open-Meteo:** `GET /api/weather?property_id=`, called server-side with caching, validation and timeouts. The dashboard Weather card carries the "Weather data by Open-Meteo.com" attribution.
+- **Phase 5: hotel operations agents (Team B)**
+  - **15 agents:** registry, prompts and knowledge, plus a 21-tool catalog, each tool with JSON schemas and a role list. Morgan is the Management agent, renamed from "Atlas" to avoid clashing with Team A.
+  - **Runtime:**
+    - `GET /api/hotel-agents`, `POST /api/hotel-agents/chat`, and proposals list/approve/reject.
+    - Claude is called server-side only.
+    - Tools are filtered by role, and arguments are re-validated on the server.
+    - Organization, property and user context is injected by the server and never taken from model output.
+    - Guest text is wrapped as untrusted data.
+  - **Write tools only create proposals.** A human approves by the exact argument hash; the approval is single-use, expires and is consumed atomically in SQL. The action then runs as the approving user under RLS.
+  - **Spend:** a daily budget (ADR-013), with usage recorded once (ADR-015).
+  - **UI:** `/hotel-agents`.
+- **Phase 6: Development Agent Console (`/agents`, super_admin only)**
+  - The agent registry is generated from `.claude/agents/`, and each agent's chat loads its knowledge and skills.
+  - Agents return structured proposals, shown as diff previews against the GitHub base.
+  - **Approval:** the path allow-list is enforced on the server and the forbidden paths match CLAUDE.md. Approval is hash-bound, single-use and expiring.
+  - **Commit:** an atomic GitHub Git Data API commit with a fast-forward-only ref update. Netlify deploy status is shown when it is configured.
+  - The console never uses a service-role key. See [AGENT_CONSOLE.md](AGENT_CONSOLE.md).
+- **Phase 7: PWA and public pages**
+  - Manifest, icons and a service worker. The worker caches the app shell and hashed assets, never `/api/*`, Supabase or authorized requests, and clears its caches on sign-out.
+  - Offline fallback page, offline banner and an update toast.
+  - Public **How It Works** and **Resources** pages.
+
+### Agents, waves and handoffs
+These were real project subagents.
+
+| Wave | Agents (parallel) | Work | Handoff |
+|---|---|---|---|
+| 0 | **Rowan, Miles, Vera, Pip, Ellis** (interviews, in parallel) | Answers to the owner's interview prompts, saved in `docs/evidence/interviews/` | Ellis's and Vera's PII answers → ADR-014 (the owner said "no") |
+| 1 | **Ellis**, **Miles**, **Pip**, **Atlas**, **Nova**, all *in parallel* | DB workflows, folios, PII lockdown · Open-Meteo · PWA and public pages · hotel agent definitions and validator · Development Agent Console | Ellis's RPC signatures → Atlas (`rpc_args` checked by the validator) and → Alex; ADR-015 `record_ai_usage` → Nova and the runtime |
+| 2 | **Alex** (Phase 4 UI) and a second **full-stack-engineer** (hotel agent runtime), *in parallel* | Screens · runtime, migration and SQL test | Both hit the 5-hour subagent usage limit before finishing |
+| 3 | Kai (main session) | Saved the partial work as labelled WIP commits, verified it, fixed 5 failing runtime unit tests (two handler bugs), and wrote the `/hotel-agents` UI, its tests and the live integration script | → Vera review |
+| 4 | **Vera** (security review of Phases 4–7) | See *Peer reviews* | |
+
+Usage-limit interruptions happened twice. The work in progress at those points was committed as **WIP** (`05c3449`, `d5bf508`, `b6255c0`, `0bd18f9`, `b3c1162`), because a repository hook requires pushed work. The verified state is in the commits that follow.
+
+### Peer reviews
+- **Vera (Phases 4–7):** see the section added below once her review has run.
+- **Validators:** `validate_hotel_agents.py` checks every tool's `rpc_args` against the SQL function signatures. The console's path allow-list is unit-tested with the forbidden categories from CLAUDE.md: workflows, auth, the allow-list itself and others.
+- **Corrections Kai made to agent work:**
+  - ADR-004 script and path names.
+  - ADR-015 recorded usage twice.
+  - The Management persona name clash.
+  - Proposal-action DB errors returned a 500 instead of a typed error.
+  - Expired proposals were still offered for approval.
+
+### Tests (run by Kai, 2026-12-14, after all fixes)
+| Suite | Command | Result |
+|---|---|---|
+| SQL tests (real local Postgres + RLS) | `npx supabase db reset && bash supabase/tests/run.sh` | **15/15 files passed** (653 checks; files 08–13, 21 and 31 are new) |
+| Unit and component tests (API/Supabase mocked) | `npx vitest run` | **295 passed** (21 files) |
+| Type check / build | `npm run typecheck` · `npm run build` | clean · built |
+| End-to-end, real local stack (Chromium desktop + Pixel 7) | `npx playwright test --trace off` | **40 passed, 1 skipped** (Google redirect, as before; includes axe checks of the public How It Works and Resources pages). Includes `operations.spec.ts`: reservation → assign → check-in → folio → refused card number → payment → check-out → housekeeping role without guest access |
+| PWA, real Chromium (desktop + Pixel 7) | `npx playwright test -c playwright.pwa.config.ts --trace off` | **14 passed**. One assertion was fixed: it flagged the hashed `vendor-supabase-*.js` library chunk as a "Supabase" response |
+| Hotel agents, live (real local Supabase, **mocked Claude**) | `node --experimental-strip-types --env-file=.env.local netlify/tests/live-hotel-agents.mts` | **16/16 PASS**: role-filtered list; housekeeping refused the billing agent before any Claude call; injected tool not offered and no proposal; wrong hash and replay refused (409); approval executes; non-member gets 404 |
+| Dev console, live (real local Supabase, **mocked Claude + GitHub**) | `…/live-dev-console.mts` | **PASSED** |
+| Weather, live (**real Open-Meteo**) | `NODE_USE_ENV_PROXY=1 node --experimental-strip-types netlify/tests/live-weather.mts`, `live-weather-e2e.mts` | **PASSED** |
+| `/api/me`, live | `live-me.mts` | **PASSED** |
+| Validators | agents, skills matrix, docs, required files, hotel agents | all OK; 0 broken links |
+| Secret scan | `secret_scan.py` | 0 findings |
+
+**Not tested:**
+- No real Claude API call was made, because no `ANTHROPIC_API_KEY` exists in this environment. Claude was mocked in every test, and each one says so.
+- No real GitHub commit from the console; GitHub was mocked.
+- No hosted deployment.
+- WebKit/Safari.
+
+### Commits
+These are on `claude/wizardly-newton-irlke2`; GitHub confirmed each push.
+- `c6f7c67` interviews
+- `fddeddf` hotel agent definitions
+- `6599dd1` Phase 4 database
+- `a4bd576` Development Agent Console
+- `19829ec` Hotel Agents UI and fixes
+- the WIP commits listed above
+- the commit carrying this report
+
+### Deployment
+**None.** It needs the owner's Netlify and Supabase accounts; see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+### Known limitations
+- AI features show a clear "not configured" state until the owner sets `ANTHROPIC_API_KEY` in Netlify.
+- The console commit flow needs a fine-grained `GITHUB_TOKEN`.
+- Hotel-agent conversations are kept per session in the UI; there is no history browser yet.
+- `adjust_folio` is not an agent tool; adjustments stay a human decision in the UI (Ellis's stricter reading).
+- There are no real-device PWA install tests (iPhone/Android); Chromium installability is tested.
+
+### Required owner actions
+1. Capture the interview screenshots (`docs/INTERVIEWS.md`).
+2. Hosted Supabase and Netlify setup ([DEPLOYMENT.md](DEPLOYMENT.md)):
+   - set `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_OWNER`/`REPO`/`BRANCH` and, optionally, the Netlify deploy-status variables in the **Netlify UI**. Never paste them into chat;
+   - run the super-admin promotion once.
+3. Confirm the AI daily caps (ADR-013, still *Proposed*): $5/day for development agents and $2/day for hotel agents.
+4. Authorize, or decline, merging this branch into `main` (ADR-008). Netlify production deploys follow `main`.
+
+### Next phase
+- **Phase 8:** hosted deployment and verification. This is blocked on the owner's accounts.
+- **Phase 9:** the university demonstration ([DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md)).
