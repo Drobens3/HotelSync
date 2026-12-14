@@ -409,3 +409,70 @@ Usage-limit and stop-hook interruptions: the work in progress was pushed as labe
   - **F5 (low):** the 3-characters-per-token estimate. Documented trade-off.
   - **F6 (low):** the owner's SQL-editor secret paste. A DEPLOYMENT/manual note was added.
   - **F7 (info):** the JWT role check. Fixed.
+- **Vera, re-review (wave 4): GO with condition C4.**
+  - C1–C3, F4 and F7 are fixed. She verified them with rolled-back DB probes: 61st reservation refused, cross-tenant settle refused, double settle refused, reserve payload rejected as a settle, platform and org caps enforced, old functions gone.
+  - F5 is accepted as documented.
+  - **New F8 (medium):** an allow-listed `*.test.tsx` would run under `npm test`. **Fixed by Kai in this push:**
+    - a deny rule for test, spec, story, `__tests__` and `__mocks__` paths (Vera's proposed rule);
+    - a vitest exclude for the console-editable folders;
+    - a guard test that fails if any file imports from or globs over those folders (negative-tested with a probe file).
+  - Remaining residual R1: static checks can be evaded. It is accepted because console-editable TSX is never bundled or run. See [SECURITY.md](SECURITY.md).
+
+### Tests (run by Kai, 2026-12-14, after all fixes)
+| Suite | Result |
+|---|---|
+| SQL tests, real local Postgres + RLS (`npx supabase db reset && bash supabase/tests/run.sh`) | **17/17 files passed, 688 checks** (`15_signed_ai_usage.sql` rewritten for reserve/settle: 29 checks) |
+| Unit and component tests, API/Supabase/Claude mocked (`npx vitest run`) | **522 passed** (25 files) |
+| Type check / build | clean / built (the CSP meta pin is present in `dist/index.html`) |
+| End-to-end, real local stack, Chromium desktop + Pixel 7 | **40 passed, 1 skipped** (the Google redirect) |
+| PWA, real Chromium | **14 passed** |
+| Hotel agents, live (real local Supabase, **mocked Claude**) | **21/21 PASS**, including "every Claude call was reserved and settled", "no reservation left open" and "live switch off: 503, no Claude call" |
+| Dev console, live (real Supabase, **mocked Claude + GitHub**) | **PASSED** (25 checks) |
+| `/api/me` live; weather live against **real Open-Meteo** | PASSED; PASSED |
+| Validators | agents, skills matrix, docs (0 broken links), required files 44/44, hotel agents, `check_netlify_toml.py` 30/30: all OK |
+| Secret scan | 0 findings |
+
+**Not tested:**
+- No real Claude call was made. Live AI is off by default and no key exists here, which is the owner's cost decision.
+- No real GitHub commit and no hosted deployment.
+- Supabase Vault on a hosted project.
+- WebKit/Safari.
+- Parallel-session load on the AI caps.
+
+### Commits
+These are on `claude/wizardly-newton-irlke2`; GitHub confirmed each push.
+- WIP `419b367`, `c38a9c9`
+- `558e9f7` console checks and demo target
+- `eb5aa98` docs
+- WIP `2d3a3d4`
+- `bb3d584` conditions C1–C3
+- WIP `cfe7ce1`
+- the commit carrying this report (C4 and docs)
+
+`main` is fast-forwarded to that commit (owner authorization: "push completed work to main").
+
+### Deployment
+**None yet.** The free Netlify site and the hosted Supabase project must be created by the owner ([DEPLOYMENT.md](DEPLOYMENT.md)). Nothing paid was provisioned.
+
+### Known limitations
+- AI agents show "Live AI is switched off" until the owner sets `AI_LIVE_ENABLED=true` with both secrets.
+- Static console checks are not a sandbox (residual R1). Console-editable TSX is therefore never bundled; human diff review stays mandatory.
+- The 3-characters-per-token estimate can under-reserve for unusual text (F5).
+- Supabase's built-in email allows only about 2 auth emails per hour on the free tier (DEPLOYMENT.md §10).
+- The open low findings L6 and L7 remain (SECURITY.md).
+
+### Required owner actions (no secrets in chat)
+1. Create the free Supabase project and the free Netlify site from `main` (DEPLOYMENT.md). In the **Netlify UI**, set:
+   - `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, before the first build;
+   - `AI_USAGE_SIGNING_SECRET` (random, at least 32 characters);
+   - `GITHUB_TOKEN` (fine-grained) with `GITHUB_OWNER`/`REPO`/`BRANCH`;
+   - leave `AI_LIVE_ENABLED` unset until you choose to spend.
+2. In the hosted Supabase SQL Editor, run `supabase/manual/set-ai-usage-signing-secret.sql` (same value as Netlify; don't save the snippet) and `promote-super-admin.sql`.
+3. Optional, recommended before enabling AI: set an Anthropic Console spend limit as a free backstop.
+4. After deploying, run `node scripts/verify_deploy.mjs <site-url>`.
+5. Capture the interview screenshots (`docs/INTERVIEWS.md`).
+
+### Next phase
+- **Phase 9:** the university demonstration ([DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md)), once the site is deployed.
+- **Phase 10:** commercial expansion (future).
+- Recommended security follow-up: an AST-based console check (Vera).

@@ -24,6 +24,9 @@ export const DENY: readonly RegExp[] = [
   /^scripts\//,
   /^docs\/evidence\//,
   /(^|\/)SECURITY\.md$/i,
+  // Test and spec files run on developers' machines under `npm test`, never only in a browser (Vera F8).
+  /\.(test|spec|stories)\.[cm]?[jt]sx?$/i,
+  /(^|\/)__(tests|mocks)__\//,
 ];
 
 export type PathVerdict = "ok" | "invalid" | "invalid_chars" | "absolute" | "traversal_or_not_normalized" | "denied" | "not_allowlisted";

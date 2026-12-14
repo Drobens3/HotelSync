@@ -1,6 +1,8 @@
 // @vitest-environment node
 // Pure-logic tests: allow-list (Vera's 12 cases + additions), canonical hashing, diff, cost.
 import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { validatePath } from "../allowlist.ts";
 import { buildCanonical, parseCanonical, sha256Hex, validateProposalInput } from "./proposal.ts";
 import { unifiedDiff } from "./diff.ts";
@@ -104,5 +106,45 @@ describe("landing feature list (Vera F1)", () => {
     expect(validatePath("public/content/landing-features.json")).toBe("ok");
     expect(validatePath("src/components/LandingFeatures.tsx")).toBe("not_allowlisted");
     expect(validatePath("src/routes/Landing.tsx")).toBe("not_allowlisted");
+  });
+});
+
+describe("console-editable code never runs (Vera F8 / C4)", () => {
+  it("test, spec and story files are denied even in allow-listed folders", () => {
+    for (const p of ["src/components/marketing/Evil.test.tsx", "src/components/weather/x.spec.tsx", "src/components/dashboard/A.stories.tsx", "src/components/marketing/__tests__/A.tsx", "src/components/marketing/a.TEST.TSX"]) {
+      expect(validatePath(p)).toBe("denied");
+    }
+    expect(validatePath("src/components/marketing/Example.tsx")).toBe("ok");
+  });
+
+  it("no file outside the allow-listed folders imports from them or globs over them", () => {
+    const root = join(import.meta.dirname, "..", "..", "..");
+    const editable = /components\/(dashboard|marketing|weather)(\/|["'`*{])/;
+    const importLine = /(\bfrom\b|\bimport\s*\(|import\.meta\.glob|\brequire\s*\()/;
+    const skipDirs = new Set(["node_modules", "dist", ".git", ".next", "coverage", "test-results", "playwright-report"]);
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, e.name);
+        const rel = relative(root, full).split("\\").join("/");
+        if (e.isDirectory()) {
+          if (!skipDirs.has(e.name)) walk(full);
+        } else if (/\.(m?[jt]sx?|html)$/.test(e.name) && validatePath(rel) !== "ok" && rel !== "netlify/lib/devConsole/units.test.ts") {
+          const lines = readFileSync(full, "utf8").split("\n");
+          if (lines.some((l) => importLine.test(l) && editable.test(l))) offenders.push(rel);
+        }
+      }
+    };
+    // The legacy prototype apps (ADR-001) have their own, unrelated components folders and cannot import ours.
+    for (const e of readdirSync(root, { withFileTypes: true })) {
+      if (e.isDirectory() && !skipDirs.has(e.name) && !["frontend", "backend"].includes(e.name)) walk(join(root, e.name));
+      else if (e.isFile() && /\.(m?[jt]sx?|html)$/.test(e.name) && readFileSync(join(root, e.name), "utf8").split("\n").some((l) => importLine.test(l) && editable.test(l))) offenders.push(e.name);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("vitest never collects tests from console-editable folders", () => {
+    const cfg = readFileSync(join(import.meta.dirname, "..", "..", "..", "vite.config.ts"), "utf8");
+    expect(cfg).toContain('"src/components/{dashboard,marketing,weather}/**"');
   });
 });

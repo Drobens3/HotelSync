@@ -27,5 +27,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}", "netlify/**/*.test.ts", "build/**/*.test.ts"],
+    // Folders the Development Agent Console may write to are never executed by the test runner (Vera F8).
+    exclude: ["**/node_modules/**", "**/dist/**", "src/components/{dashboard,marketing,weather}/**", "public/**", "docs/**"],
   },
 });

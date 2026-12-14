@@ -25,6 +25,8 @@ Owner: Vera (security-engineer). The Phase 3 baseline was reviewed on 2026-12-14
 | 2026-12-14 | Vera | Phase 3: DB, RLS, functions, CSP, SPA auth, secrets | Approved with conditions: 0 critical, 0 high, 3 medium, 5 low/info |
 | 2026-12-14 | Vera | Re-review of the fixes for those findings | **GO for Phase 3.** 6 of 8 resolved. #1 is partly resolved (a client still chooses `total_minor` on insert; this moves to the Phase 4 pricing RPC). #3 waits on the owner. No regressions. One new low finding: the `audit_logs` foreign key blocks deleting an organization |
 | 2026-12-14 | Vera | Phases 4–7: workflow RPCs, folios, PII lockdown, Development Agent Console, hotel-agent runtime, frontend guards | **GO with conditions.** 0 critical, 0 high, 5 medium, 8 low/info. Verified OK: RLS on every table, definer `search_path`, no anon grants, guest data hidden from housekeeping/viewer, append-only ledgers, both approval flows, the forbidden-path allow-list, no service-role key. Fixes and open decisions: see below |
+| 2026-12-14 | Vera | Phase 8, first pass: signed usage, live-AI switch, caps, console content checks, allow-list change, CSP, deploy checks | **GO with conditions C1–C3.** F1 and F2 medium, F3–F5 low, F6–F7 info/low; PoCs and DB probes, all rolled back |
+| 2026-12-14 | Vera | Phase 8 re-review of the fixes | **GO with condition C4.** C1–C3, F4 and F7 fixed and probed; F5 accepted as documented. New F8 (medium), fixed by Kai in the same push (below) |
 
 ### Phases 4–7 findings and status
 | # | Finding | Status |
@@ -45,6 +47,18 @@ Owner: Vera (security-engineer). The Phase 3 baseline was reviewed on 2026-12-14
 
 - **F7 (fixed):** `scripts/verify_deploy.mjs` now base64url-decodes `eyJ...` JWT-shaped strings in served and local bundles and fails on `role: "service_role"` (the plain-text `service_role` pattern could not see a legacy key).
 
+### Phase 8 findings and status
+| # | Finding | Status |
+|---|---|---|
+| F1 | A live-imported, console-editable TSX file plus bypassable static checks (two PoCs) | **Fixed:** the landing text is data (`public/content/landing-features.json`), rendered as validated plain text by a component outside the allow-list. No allow-listed TSX is imported anywhere, and a guard test enforces that (`units.test.ts`). Nova's tokenizer pass refuses both PoCs |
+| F2 | Spend went unrecorded once the record rate limit was hit, so caps could be bypassed | **Fixed:** reserve-then-settle; the database refuses before any Claude call (ADR-016) |
+| F3 | CSP `connect-src` allowed any Supabase project | **Fixed:** a build-time meta policy pins the exact project origin (`build/supabaseCsp.ts`) |
+| F4 | An unsigned query revealed platform-wide hotel spend | **Fixed:** dropped; caps travel inside signed reservations |
+| F5 | The worst-case estimate assumes 3 characters per token | **Accepted (documented):** one call can exceed its reservation; the real cost is settled and counted |
+| F6 | The owner pastes the signing secret into the SQL Editor | **Mitigated:** instructions to avoid saved snippets and history, or to use the dashboard Vault page instead (`supabase/manual/`) |
+| F7 | `verify_deploy.mjs` could not see a legacy service-role JWT | **Fixed:** JWT-shaped strings are decoded and `role` is checked |
+| F8 | An allow-listed `*.test.tsx` would run under `npm test` on developer machines, and a Function-constructor trick (R1) passes the static checks | **Fixed:** test, spec, story and `__tests__`/`__mocks__` paths are denied (`allowlist.ts`, reviewed by Vera as the fix she proposed); vitest excludes the console-editable folders; regression tests. **Residual R1:** a determined author can still smuggle code past `codeSafety.ts`. It is accepted only because such code is never bundled or run; any future import of those folders needs Vera's review (the guard test fails otherwise). An AST-based check is the recommended next step |
+
 ## Open items
 - **Before the first hosted deploy:**
   - Apply the auth hardening to the hosted Supabase project (DEPLOYMENT.md §4).
@@ -52,12 +66,13 @@ Owner: Vera (security-engineer). The Phase 3 baseline was reviewed on 2026-12-14
 - **Before a member-management UI:** add an invitation/accept flow. Today an owner can add any existing user id without that user's consent.
 - **Phase 4 (done):** server-computed reservation totals (clients lost INSERT/UPDATE on reservations) and an append-only folio ledger. Still open: an audited price-change RPC, and how audit records are retained before any organization-delete feature is built (low).
 - **Guest PII (ADR-014, decided by the owner):** housekeeping and viewer roles must not see guest PII. This is enforced in the database (Phase 4) and the audit log (Vera M3).
-- **Phases 4–7 review:** M2 fixed (ADR-016); M4 mostly addressed (ADR-013); M5 decided by the owner and mitigated with server-side content checks (`codeSafety.ts`); L5 fixed; remaining lows are in the table above.
+- **Phases 4–7 review:** M2 fixed (ADR-016); M4 fixed (reserve-then-settle, ADR-013/016); M5 decided by the owner and mitigated with server-side content checks (`codeSafety.ts`); L5 fixed; remaining lows are in the table above.
 - **Not yet tested:**
   - real Google login;
   - WebKit/Safari;
   - headers on a live Netlify deploy;
-  - concurrency of the 3-organization cap.
+  - concurrency of the AI caps under parallel sessions (the advisory lock was reviewed by reading the code, not load-tested);
+  - Supabase Vault access from the definer function on a hosted project (owner's project needed).
 
 ## Rules for every change
 These rules are summarized in CLAUDE.md:
