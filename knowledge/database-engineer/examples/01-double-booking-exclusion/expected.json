@@ -1,0 +1,12 @@
+{
+  "agent": "database-engineer",
+  "agent_name": "Ellis",
+  "title": "Double-booking prevention",
+  "purpose": "GiST exclusion constraint rejects overlapping stays; allows back-to-back, other rooms and cancelled stays.",
+  "mode": "postgres",
+  "expect": [
+    "conflicting key value violates exclusion constraint \"no_overlapping_stays\"",
+    "violates check constraint"
+  ],
+  "limitations": "Plain PostgreSQL 16.15 locally; Supabase runs PostgreSQL with btree_gist available (to verify in Phase 3)."
+}

@@ -1,0 +1,14 @@
+{
+  "agent": "agent-console-engineer",
+  "agent_name": "Nova",
+  "title": "Mocked approval → atomic commit workflow",
+  "purpose": "Local mock of the GitHub Git Data API: approve → exactly one commit; non-admin, hash mismatch, duplicate, stale, rejected and expired proposals → no commit.",
+  "mode": "shell",
+  "expect": [
+    "PASS non-admin approval refused",
+    "PASS duplicate approval refused",
+    "PASS stale proposal refused",
+    "total commits created: 1 (expected 1)"
+  ],
+  "limitations": "MOCKED GitHub API (no github.com calls). The mock's 422 for non-fast-forward is an inference from the docs."
+}

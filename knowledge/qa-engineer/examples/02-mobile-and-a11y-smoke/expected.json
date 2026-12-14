@@ -1,0 +1,13 @@
+{
+  "agent": "qa-engineer",
+  "agent_name": "Quinn",
+  "title": "Mobile layout + axe accessibility smoke test",
+  "purpose": "No horizontal overflow at phone widths; axe-core WCAG A/AA scan; deliberately broken variant must fail.",
+  "mode": "shell",
+  "expect": [
+    "iPhone 13 [good] viewport=390px horizontalOverflow=false axeViolations=0",
+    "Pixel 7 [bad]",
+    "color-contrast (serious)"
+  ],
+  "limitations": "axe-core downloaded from npm into a cache outside the repository on first run."
+}

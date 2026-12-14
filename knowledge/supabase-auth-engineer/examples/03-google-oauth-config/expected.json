@@ -1,0 +1,9 @@
+{
+  "agent": "supabase-auth-engineer",
+  "agent_name": "Sage",
+  "title": "Google OAuth configuration checklist",
+  "purpose": "Steps to configure Google sign-in across Google Cloud and Supabase.",
+  "mode": "doc",
+  "expect": [],
+  "limitations": "Requires the owner's Google Cloud and Supabase accounts; not executed."
+}

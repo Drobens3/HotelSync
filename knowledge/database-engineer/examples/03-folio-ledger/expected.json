@@ -1,0 +1,13 @@
+{
+  "agent": "database-engineer",
+  "agent_name": "Ellis",
+  "title": "Append-only folio ledger",
+  "purpose": "Integer minor units, idempotent postings, no UPDATE/DELETE, reversing entries, DB-computed balance.",
+  "mode": "postgres",
+  "expect": [
+    "duplicate key value violates unique constraint",
+    "permission denied for table folio_transactions",
+    "10668 | $106.68"
+  ],
+  "limitations": "Single folio, USD only."
+}

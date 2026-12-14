@@ -1,0 +1,26 @@
+/* HotelSync Liquid-Glass-inspired tokens. Glass is for NAVIGATION CHROME ONLY (HIG Materials:
+   "Don't use Liquid Glass in the content layer"). Tables, charts, folios and forms stay opaque. */
+:root {
+  --hs-navy: #0F172A; --hs-blue: #2563EB; --hs-teal: #14B8A6; --hs-bg: #F8FAFC; --hs-bg-dark: #020617;
+  --glass-bg: rgb(248 250 252 / 0.72);
+  --glass-border: rgb(15 23 42 / 0.08);
+  --glass-blur: saturate(180%) blur(20px);
+}
+.dark { --glass-bg: rgb(2 6 23 / 0.66); --glass-border: rgb(248 250 252 / 0.10); }
+
+.glass-chrome {                       /* sidebar, top bar, mobile tab bar, popovers */
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+}
+/* Opaque fallbacks: no backdrop-filter support, or user asked for less transparency. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-chrome { background: var(--hs-bg); }
+  .dark .glass-chrome { background: var(--hs-bg-dark); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-chrome { background: var(--hs-bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .dark .glass-chrome { background: var(--hs-bg-dark); }
+}
+@media (prefers-reduced-motion: reduce) { .glass-chrome { transition: none; } }

@@ -1,0 +1,12 @@
+{
+  "agent": "documentation-validator",
+  "agent_name": "Echo",
+  "title": "Required files check",
+  "purpose": "Check assignment-required paths for the current phase; list later-phase paths as planned.",
+  "mode": "shell",
+  "expect": [
+    "required now:",
+    "PLANNED netlify.toml"
+  ],
+  "limitations": "Later-phase paths are reported, not enforced."
+}

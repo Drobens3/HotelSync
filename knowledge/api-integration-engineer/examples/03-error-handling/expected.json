@@ -1,0 +1,12 @@
+{
+  "agent": "api-integration-engineer",
+  "agent_name": "Miles",
+  "title": "Real Open-Meteo error responses",
+  "purpose": "Capture the API's real error body and status for invalid input.",
+  "mode": "shell",
+  "expect": [
+    "Latitude must be in range of -90 to 90",
+    "HTTP 400"
+  ],
+  "limitations": "LIVE network call."
+}

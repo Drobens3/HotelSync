@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="/manifest.webmanifest"><title>HotelSync shell</title></head>
+<body><header>HotelSync</header><p id="status">online</p><a href="/about.html">About</a>
+<script>
+const el = document.getElementById('status');
+addEventListener('offline', () => el.textContent = 'offline'); addEventListener('online', () => el.textContent = 'online');
+navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+</script></body></html>

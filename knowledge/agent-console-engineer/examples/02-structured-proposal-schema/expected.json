@@ -1,0 +1,12 @@
+{
+  "agent": "agent-console-engineer",
+  "agent_name": "Nova",
+  "title": "Structured code-proposal tool schema",
+  "purpose": "Strict `propose_code_change` tool definition and server-side re-validation of model output.",
+  "mode": "shell",
+  "expect": [
+    "PASS valid proposal accepted",
+    "PASS rejected: unexpected field commit"
+  ],
+  "limitations": "No live Claude API call (no API key in this environment)."
+}

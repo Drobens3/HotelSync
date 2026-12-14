@@ -1,0 +1,13 @@
+{
+  "agent": "agent-console-engineer",
+  "agent_name": "Nova",
+  "title": "Claude request builder from real agent files",
+  "purpose": "Build — but not send — the Messages API request for an agent from .claude/agents, its skills and knowledge folder, with alias → model ID mapping.",
+  "mode": "shell",
+  "expect": [
+    "\"model\": \"claude-sonnet-5-5\"",
+    "\"sent\": false",
+    "claude-haiku-5-5"
+  ],
+  "limitations": "Request is not sent: ANTHROPIC_API_KEY is intentionally not available in this environment."
+}

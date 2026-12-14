@@ -1,0 +1,12 @@
+{
+  "agent": "api-integration-engineer",
+  "agent_name": "Miles",
+  "title": "Live Open-Meteo forecast request (South Florida)",
+  "purpose": "Real API call for a fictional demo hotel in Miami Beach: current conditions + 3-day forecast in °F/mph.",
+  "mode": "shell",
+  "expect": [
+    "HTTP 200",
+    "CHECK OK: fahrenheit units and 3 daily entries present"
+  ],
+  "limitations": "LIVE network call: values change every run. In this cloud container the proxy to api.open-meteo.com was intermittently slow; one earlier attempt timed out."
+}

@@ -1,0 +1,13 @@
+{
+  "agent": "orchestrator",
+  "agent_name": "Kai",
+  "title": "Wave planner",
+  "purpose": "Compute parallel execution waves from task dependencies and detect cycles.",
+  "mode": "shell",
+  "expect": [
+    "Wave 1 (parallel x4)",
+    "Wave 5",
+    "cycle detected"
+  ],
+  "limitations": "Estimates are illustrative; the same agent appearing twice in one wave (Alex, wave 2) means those two tasks run sequentially inside that agent or must be split between agents."
+}

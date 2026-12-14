@@ -1,0 +1,12 @@
+{
+  "agent": "qa-engineer",
+  "agent_name": "Quinn",
+  "title": "Tax rounding unit tests",
+  "purpose": "Integer minor-unit tax with half-up rounding; shows float pitfall.",
+  "mode": "shell",
+  "expect": [
+    "Ran 7 tests",
+    "OK"
+  ],
+  "limitations": "Rounding policy (half-up per line) is an assumption to confirm per jurisdiction."
+}

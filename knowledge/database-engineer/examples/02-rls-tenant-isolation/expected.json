@@ -1,0 +1,13 @@
+{
+  "agent": "database-engineer",
+  "agent_name": "Ellis",
+  "title": "RLS tenant isolation",
+  "purpose": "Two fictional hotel organizations: reads/inserts across tenants are blocked; no login sees nothing.",
+  "mode": "postgres",
+  "expect": [
+    "Ada Example",
+    "new row violates row-level security policy for table \"guests\"",
+    "visible_without_login"
+  ],
+  "limitations": "SIMULATED auth.uid() (shared stub). Writing this example revealed a stub bug (empty claims setting) that was fixed."
+}

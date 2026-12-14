@@ -1,0 +1,11 @@
+{
+  "agent": "documentation-validator",
+  "agent_name": "Echo",
+  "title": "Internal link check",
+  "purpose": "Validate all relative Markdown links in the repository.",
+  "mode": "shell",
+  "expect": [
+    "broken internal: 0"
+  ],
+  "limitations": "External URLs are counted but only checked with --external (network-dependent)."
+}

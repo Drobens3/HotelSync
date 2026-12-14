@@ -1,0 +1,13 @@
+{
+  "agent": "api-integration-engineer",
+  "agent_name": "Miles",
+  "title": "Weather client with cache, timeout and validation",
+  "purpose": "Reusable client: validation, 15-min cache, stale-on-error, timeout → 'unavailable' (never invented data), WMO text.",
+  "mode": "shell",
+  "expect": [
+    "[MOCKED] PASS second call served from cache",
+    "[MOCKED] PASS timeout → unavailable",
+    "[LIVE] PASS real Open-Meteo response"
+  ],
+  "limitations": "Node's fetch needs NODE_USE_ENV_PROXY=1 behind this container's proxy. Without it the live call correctly returned {unavailable:true} instead of fake data (observed during development)."
+}

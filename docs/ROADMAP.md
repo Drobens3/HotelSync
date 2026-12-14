@@ -1,0 +1,18 @@
+# HotelSync Roadmap
+
+The roadmap follows the updated assignment requirements. Each phase ends with tests, a secret scan, documentation updates (README, PROGRESS, ASSIGNMENT_CHECKLIST), a commit and a push.
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | *(pre-pivot)* Prototype: FastAPI backend + Next.js frontend, multi-tenant schema, auth, dashboard, hotel-agent registry | Done — kept as reference (ADR-001) |
+| 1 | Research and existing repository review | **Done** |
+| 2 | Development agent team: 15 agents, 24 skills, knowledge folders with executed examples, roster, brains, CLAUDE.md | **Done** |
+| — | **Mandatory stop: owner interviews agents** (`docs/INTERVIEWS.md`) | **Waiting on owner** |
+| 3 | Application foundation: Netlify-compatible architecture, Supabase project, auth (email/password + Google), migrations, tenant isolation, navigation, dashboard, demo data | Not started |
+| 4 | Core hotel management: reservations, front desk, rooms, guests, housekeeping, basic billing, Open-Meteo | Not started |
+| 5 | Hotel operations AI agents: runtime, core agents (Management, Front Desk, Reservation, Housekeeping, Billing, Concierge, Communication), chat, tools, approvals, history | Not started |
+| 6 | Development Agent Console: registry, Claude API chat, knowledge, proposals, diffs, approvals, GitHub commits, redeploy | Not started |
+| 7 | PWA and public pages: manifest, service worker, offline fallback, mobile layouts, How It Works, Resources, project guide | Not started |
+| 8 | Testing and deployment: full automated + browser + mobile + security tests, Netlify deployment, environment docs | Not started |
+| 9 | University demonstration (`docs/DEMONSTRATION_CHECKLIST.md`) | Not started |
+| 10 | Commercial expansion: payments, forecasting, inventory, maintenance, staff, analytics, subscriptions, channel integrations | Future |

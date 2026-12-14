@@ -1,0 +1,9 @@
+{
+  "agent": "ui-designer-apple-liquid-glass",
+  "agent_name": "Sable",
+  "title": "Liquid-Glass-inspired CSS tokens",
+  "purpose": "Tokens and `.glass-chrome` utility with fallbacks for no backdrop-filter and prefers-reduced-transparency.",
+  "mode": "doc",
+  "expect": [],
+  "limitations": "Not executed/rendered here; to be visually verified in Phase 3 UI work."
+}

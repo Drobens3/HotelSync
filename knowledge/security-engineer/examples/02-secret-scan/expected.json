@@ -1,0 +1,14 @@
+{
+  "agent": "security-engineer",
+  "agent_name": "Vera",
+  "title": "Pre-commit secret scan",
+  "purpose": "Detect key-shaped strings; verify the repository is clean.",
+  "mode": "shell",
+  "expect": [
+    "anthropic_key",
+    "github_classic_pat",
+    "exit=1",
+    "0 finding(s)\nexit=0"
+  ],
+  "limitations": "Pattern-based; cannot detect secrets without a known format. Leaky fixture is generated at runtime so nothing key-shaped is committed."
+}

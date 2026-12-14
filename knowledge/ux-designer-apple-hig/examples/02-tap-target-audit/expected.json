@@ -1,0 +1,12 @@
+{
+  "agent": "ux-designer-apple-hig",
+  "agent_name": "Wren",
+  "title": "Tap target audit (iPhone 13 viewport)",
+  "purpose": "Measure interactive element sizes against the 44×44 guideline.",
+  "mode": "shell",
+  "expect": [
+    "FAIL button \"More actions\"     28x28",
+    "6/8 targets meet 44x44"
+  ],
+  "limitations": "Chromium with iPhone 13 viewport, not real Safari."
+}

@@ -1,0 +1,13 @@
+{
+  "agent": "software-architect",
+  "agent_name": "Rowan",
+  "title": "Netlify function budget",
+  "purpose": "Check planned operations against Netlify Free-plan function limits and the deploy-credit budget.",
+  "mode": "shell",
+  "expect": [
+    "FAIL dev agent code proposal (large context)",
+    "OK   dev agent code proposal (background)",
+    "at most 20 deploys/month"
+  ],
+  "limitations": "Durations are estimates, not measurements."
+}

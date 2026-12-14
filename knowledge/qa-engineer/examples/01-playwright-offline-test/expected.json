@@ -1,0 +1,11 @@
+{
+  "agent": "qa-engineer",
+  "agent_name": "Quinn",
+  "title": "Playwright test runner: offline + mocked API",
+  "purpose": "@playwright/test across desktop, Pixel 7 and iPhone 13 (Chromium) projects.",
+  "mode": "shell",
+  "expect": [
+    "6 passed"
+  ],
+  "limitations": "MOCKED API via page.route; WebKit not installed so iPhone project runs on Chromium."
+}

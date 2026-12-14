@@ -1,0 +1,14 @@
+{
+  "agent": "pwa-mobile-engineer",
+  "agent_name": "Pip",
+  "title": "Service worker offline fallback (Chromium)",
+  "purpose": "Register a SW in Pixel 7 emulation, verify /api is not cached, offline indicator, offline navigation fallback, honest API failure.",
+  "mode": "shell",
+  "expect": [
+    "PASS service worker registered",
+    "PASS /api/* responses are not in Cache Storage",
+    "PASS uncached page offline → fallback",
+    "PASS API call offline fails honestly"
+  ],
+  "limitations": "Chromium only (WebKit/Safari not installed). During development this test caught a real bug: the inline script used the global `status` (window.status) instead of the #status element."
+}

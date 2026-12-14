@@ -1,0 +1,9 @@
+{
+  "agent": "orchestrator",
+  "agent_name": "Kai",
+  "title": "Phase report template",
+  "purpose": "Template for the per-phase report required by the assignment (docs/PROGRESS.md).",
+  "mode": "doc",
+  "expect": [],
+  "limitations": "Template only — not executable."
+}

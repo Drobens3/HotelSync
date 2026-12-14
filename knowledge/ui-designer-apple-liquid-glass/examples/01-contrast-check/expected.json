@@ -1,0 +1,12 @@
+{
+  "agent": "ui-designer-apple-liquid-glass",
+  "agent_name": "Sable",
+  "title": "Brand contrast check",
+  "purpose": "Compute WCAG contrast for brand color pairings in light and dark modes.",
+  "mode": "shell",
+  "expect": [
+    "teal text on light bg                          2.38  FAIL",
+    "white text on royal blue button                5.17  PASS"
+  ],
+  "limitations": "Solid colors only; contrast on translucent glass depends on the backdrop."
+}

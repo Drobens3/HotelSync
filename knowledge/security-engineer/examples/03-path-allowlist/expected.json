@@ -1,0 +1,11 @@
+{
+  "agent": "security-engineer",
+  "agent_name": "Vera",
+  "title": "Proposal path allow-list",
+  "purpose": "Reject traversal, absolute paths, denied areas (auth, functions, migrations, workflows, allow-list itself) before any GitHub call.",
+  "mode": "shell",
+  "expect": [
+    "all 12 path cases passed"
+  ],
+  "limitations": "Example allow-list; the real list is defined in Phase 6 and reviewed by Vera."
+}

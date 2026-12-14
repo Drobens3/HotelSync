@@ -1,0 +1,9 @@
+{
+  "agent": "software-architect",
+  "agent_name": "Rowan",
+  "title": "Architecture diagram (Mermaid)",
+  "purpose": "Proposed target architecture with trust boundaries, for the architect interview.",
+  "mode": "doc",
+  "expect": [],
+  "limitations": "Diagram is a proposal pending owner authorization; Mermaid renders on GitHub but was not rendered/validated by a tool here."
+}

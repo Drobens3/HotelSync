@@ -1,0 +1,12 @@
+{
+  "agent": "full-stack-engineer",
+  "agent_name": "Alex",
+  "title": "Availability search",
+  "purpose": "Half-open interval overlap, cancelled stays ignored, out-of-service rooms excluded.",
+  "mode": "shell",
+  "expect": [
+    "PASS back-to-back stay allowed",
+    "PASS zero-night search rejected"
+  ],
+  "limitations": "In-memory; the DB constraint remains the final guard against races."
+}

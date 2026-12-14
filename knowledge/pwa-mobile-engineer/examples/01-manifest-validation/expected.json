@@ -1,0 +1,12 @@
+{
+  "agent": "pwa-mobile-engineer",
+  "agent_name": "Pip",
+  "title": "Manifest validation",
+  "purpose": "Validate the proposed HotelSync manifest against installability criteria; negative case.",
+  "mode": "shell",
+  "expect": [
+    "10 passed, 0 failed",
+    "FAIL icons include 192x192 and 512x512"
+  ],
+  "limitations": "Icons referenced do not exist yet (Phase 7)."
+}

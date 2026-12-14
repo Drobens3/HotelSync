@@ -1,0 +1,13 @@
+{
+  "agent": "netlify-engineer",
+  "agent_name": "Finn",
+  "title": "Netlify Function handler (modern syntax)",
+  "purpose": "Invoke a TypeScript function with standard Request objects: 401, 400, 200 paths with no-store caching.",
+  "mode": "shell",
+  "expect": [
+    "no token: HTTP 401",
+    "bad property id: HTTP 400",
+    "valid: HTTP 200"
+  ],
+  "limitations": "Run with Node type stripping, not the Netlify CLI; Context/Config types stubbed."
+}

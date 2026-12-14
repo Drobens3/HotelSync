@@ -1,0 +1,9 @@
+{
+  "agent": "ux-designer-apple-hig",
+  "agent_name": "Wren",
+  "title": "Check-in task flow",
+  "purpose": "Proposed front-desk check-in flow with HIG principles.",
+  "mode": "doc",
+  "expect": [],
+  "limitations": "Design artifact; usability not yet tested with hotel staff."
+}

@@ -1,0 +1,12 @@
+{
+  "agent": "full-stack-engineer",
+  "agent_name": "Alex",
+  "title": "Reservation state machine",
+  "purpose": "Allowed transitions, check-in room readiness rules, check-out side effects (dirty room + housekeeping task).",
+  "mode": "shell",
+  "expect": [
+    "PASS check-in dirty room",
+    "PASS check-out creates housekeeping task"
+  ],
+  "limitations": "Pure logic; persistence and transactions come in Phase 4."
+}

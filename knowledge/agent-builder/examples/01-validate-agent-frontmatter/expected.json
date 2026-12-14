@@ -1,0 +1,13 @@
+{
+  "agent": "agent-builder",
+  "agent_name": "Atlas",
+  "title": "Validate agent frontmatter",
+  "purpose": "Validate the real .claude/agents files, skills and knowledge folders; prove the validator rejects a rogue agent.",
+  "mode": "shell",
+  "expect": [
+    "OK — all checks passed",
+    "ERROR rogue: invalid model gpt-5",
+    "bypassPermissions is forbidden"
+  ],
+  "limitations": "Validator checks a curated tool-name list; the Claude Code docs do not publish a complete catalogue."
+}

@@ -1,0 +1,12 @@
+{
+  "agent": "supabase-auth-engineer",
+  "agent_name": "Sage",
+  "title": "Profiles, default role and self-promotion block",
+  "purpose": "Profile trigger ignores metadata roles; first user not promoted; user cannot set platform_role; RLS limits reads to own profile.",
+  "mode": "postgres",
+  "expect": [
+    "first@example.test   | First User   | user",
+    "permission denied for table profiles"
+  ],
+  "limitations": "SIMULATED Supabase auth schema on plain PostgreSQL 16 (knowledge/_shared/supabase_auth_stub.sql); re-verify on a real Supabase project."
+}

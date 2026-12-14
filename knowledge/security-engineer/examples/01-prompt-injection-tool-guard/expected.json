@@ -1,0 +1,13 @@
+{
+  "agent": "security-engineer",
+  "agent_name": "Vera",
+  "title": "Prompt-injection tool guard",
+  "purpose": "Server-side authorization of model-requested tool calls: agent grants, user permissions, tenant match, high-risk → approval; untrusted delimiting.",
+  "mode": "shell",
+  "expect": [
+    "PASS concierge requests refund",
+    "requires_human_approval",
+    "PASS delimiter cannot be closed by guest text"
+  ],
+  "limitations": "Demonstrates the control layer only; it does not call a model. Delimiting reduces but does not eliminate injection risk (OWASP LLM01)."
+}

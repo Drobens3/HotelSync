@@ -1,0 +1,12 @@
+{
+  "agent": "netlify-engineer",
+  "agent_name": "Finn",
+  "title": "netlify.toml validation",
+  "purpose": "Validate the proposed netlify.toml (redirect order, security headers, SW caching, no secrets) and a bad config.",
+  "mode": "shell",
+  "expect": [
+    "9 passed, 0 failed",
+    "FAIL no secrets in netlify.toml"
+  ],
+  "limitations": "Rules are project conventions; Netlify itself was not invoked."
+}

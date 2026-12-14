@@ -1,0 +1,28 @@
+{
+  "name": "propose_code_change",
+  "description": "Propose a change to HotelSync files. The server validates every path against the allow-list, computes the diff itself and stores the proposal for human approval. Proposing does NOT commit anything.",
+  "strict": true,
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["summary", "rationale", "files"],
+    "properties": {
+      "summary": { "type": "string", "description": "One-line description of the change (max 120 chars)." },
+      "rationale": { "type": "string", "description": "Why this change satisfies the request." },
+      "files": {
+        "type": "array",
+        "description": "Full new contents for each changed file (max 5 files).",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "action", "content"],
+          "properties": {
+            "path": { "type": "string", "description": "Repository-relative POSIX path." },
+            "action": { "type": "string", "enum": ["create", "update"] },
+            "content": { "type": "string", "description": "Complete file content after the change." }
+          }
+        }
+      }
+    }
+  }
+}

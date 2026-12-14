@@ -1,0 +1,12 @@
+{
+  "agent": "agent-builder",
+  "agent_name": "Atlas",
+  "title": "Generate the skills matrix",
+  "purpose": "Generate docs/agent-skills-matrix.md from agent frontmatter and verify it is up to date.",
+  "mode": "shell",
+  "expect": [
+    "24 skills x 15 agents",
+    "matrix up to date"
+  ],
+  "limitations": "Requires PyYAML."
+}

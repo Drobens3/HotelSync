@@ -1,1 +1,44 @@
 # HotelSync
+
+**An AI-first, multi-tenant hotel property management system, built by a team of 15 specialized Claude Code development agents.**
+
+HotelSync is both a hotel PMS designed to become a commercial SaaS product and a university assignment that demonstrates:
+- a free external API ([Open-Meteo](https://open-meteo.com/));
+- GitHub;
+- Claude Code with a documented, interviewed team of AI development agents.
+
+> **Status:** Phases 1–2 are complete (research + development agent team). The project is paused at the **mandatory pre-build interview stop** (see [docs/INTERVIEWS.md](docs/INTERVIEWS.md)). Application implementation (Phase 3+) starts after the owner's authorization.
+
+## What's here
+| Path | Contents |
+|---|---|
+| [`.claude/agents/`](.claude/agents/) | 15 Claude Code development subagents (names, personalities, models, tools, rules) |
+| [`.claude/skills/`](.claude/skills/) | 24 shared skills |
+| [`knowledge/`](knowledge/) | One knowledge folder per agent: research notes + executed worked examples |
+| [`docs/`](docs/README.md) | Research, decisions, roster, agent brains, skills matrix, roadmap, progress, assignment checklist |
+| [`scripts/`](scripts/) | Validators and the example runner |
+| `backend/`, `frontend/` | Phase 0 prototype (FastAPI + Next.js), kept as a reference (ADR-001) |
+
+## Planned product
+- **Hotel operations:** reservations, front desk, rooms, guests, housekeeping and billing.
+- **Hotel operations AI agents:** 15 agents with approvals and audit logs.
+- **Security and access:** Supabase auth (email/password + Google) with tenant isolation through RLS.
+- **Weather:** Open-Meteo weather for each property.
+- **Mobile:** installable PWA with offline fallback.
+- **Development Agent Console:** super_admin only. Agents propose code changes; a human approves them; then the change is committed to GitHub and redeployed on Netlify.
+
+See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Verify the agent team
+```bash
+python3 scripts/validate_agents.py
+python3 scripts/build_skills_matrix.py --check
+python3 scripts/run_knowledge_examples.py
+python3 scripts/validate_docs.py
+```
+
+## Configuration
+Copy `.env.example` to `.env` for local work and fill in real values **locally only**. Never commit secrets. Service setup is described in [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
+
+## Attribution
+Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). The demo hotel "HotelSync Grand Hotel" and all of its demo data are fictional.
