@@ -4,6 +4,7 @@ type Listener = () => void;
 const listeners = new Set<Listener>();
 let waiting: ServiceWorker | null = null;
 let reloading = false;
+let updateRequested = false;
 
 function announce(worker: ServiceWorker) {
   waiting = worker;
@@ -21,6 +22,7 @@ export function onUpdateAvailable(listener: Listener): () => void {
 
 /** Activate the waiting worker; the page reloads once when it takes control. */
 export function applyUpdate(): void {
+  updateRequested = true;
   waiting?.postMessage({ type: "SKIP_WAITING" });
 }
 
@@ -36,7 +38,8 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
   const container = navigator.serviceWorker;
 
   container.addEventListener("controllerchange", () => {
-    if (reloading) return;
+    // First install also fires controllerchange (clients.claim); only reload after the user asked for an update.
+    if (!updateRequested || reloading) return;
     reloading = true;
     window.location.reload();
   });
@@ -65,4 +68,5 @@ export function __resetForTests(): void {
   listeners.clear();
   waiting = null;
   reloading = false;
+  updateRequested = false;
 }
