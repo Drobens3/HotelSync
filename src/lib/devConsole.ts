@@ -24,6 +24,8 @@ export interface DevAgentSummary {
 }
 export interface ConsoleConfig {
   ai_configured: boolean;
+  /** Why live AI is unavailable (server-side gate, ADR-013); null when it is available. */
+  ai_disabled_reason?: "live_ai_disabled" | "missing_api_key" | "missing_signing_secret" | null;
   github_configured: boolean;
   github_target: { owner: string; repo: string; branch: string } | null;
   deploy_status_configured: boolean;

@@ -66,9 +66,9 @@ export function WeatherView({ data }: { data: WeatherData }) {
         </dl>
       </div>
 
-      <ul className="grid grid-cols-5 gap-2" aria-label="5-day forecast" data-testid="weather-daily">
+      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5" aria-label="5-day forecast" data-testid="weather-daily">
         {data.daily.map((d, i) => (
-          <li key={d.date} className="rounded-xl bg-surface-2 p-2 text-center text-sm">
+          <li key={d.date} className="min-w-0 rounded-xl bg-surface-2 p-2 text-center text-sm [overflow-wrap:anywhere]">
             <p className="font-medium">{dayName(d.date, i)}</p>
             <WeatherIcon name={d.icon} className="mx-auto my-1 size-6 text-brand" />
             <p>{d.label}</p>

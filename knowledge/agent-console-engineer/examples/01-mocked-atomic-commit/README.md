@@ -21,12 +21,12 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
 
 ```text
 PASS non-admin approval refused: { ok: false, reason: 'forbidden' }
 PASS approval for different content refused: { ok: false, reason: 'hash_mismatch' }
-PASS approved → one commit: cd494fc88 calls: [
+PASS approved → one commit: c9e896ec3 calls: [
   'GET /git/ref/heads/main',
   'GET /git/commits/c0',
   'POST /git/blobs',

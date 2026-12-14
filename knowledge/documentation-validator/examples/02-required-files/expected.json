@@ -6,7 +6,7 @@
   "mode": "shell",
   "expect": [
     "required now:",
-    "PLANNED netlify.toml"
+    "OK      netlify.toml"
   ],
   "limitations": "Later-phase paths are reported, not enforced."
 }

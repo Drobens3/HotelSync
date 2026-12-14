@@ -1,6 +1,8 @@
 -- Append-only guest folio ledger in integer minor units with idempotency.
 \set ON_ERROR_STOP off
 do $$ begin if not exists (select 1 from pg_roles where rolname = 'hs_app') then create role hs_app nologin; end if; end $$;
+-- Lets a non-superuser owner (e.g. the Supabase local `postgres` role) switch to hs_app; harmless for a superuser.
+grant hs_app to current_user;
 drop schema if exists ex_folio cascade;
 create schema ex_folio;
 set search_path = ex_folio;

@@ -16,11 +16,11 @@ Capture **real** screenshots yourself. Never use generated or edited images as e
 | 6 | `.claude/agents/` and `.claude/skills/` on GitHub | Repository file browser on the branch | Now |
 | 7 | A knowledge folder with executed example results | e.g. `knowledge/database-engineer/examples/01-double-booking-exclusion/README.md` on GitHub | Now |
 | 8 | Live HotelSync Netlify URL — landing page | Browser on the production URL | Phase 8 |
-| 9 | Hotel dashboard with real data + Open-Meteo weather widget | Signed-in dashboard | Dashboard: now (local). Weather widget: needs the Functions host (TODO below); live URL after Phase 8 |
+| 9 | Hotel dashboard with real data + Open-Meteo weather widget | Signed-in dashboard | Dashboard: now (local). Weather widget: with the local Functions host (below), captured in [04-dashboard-weather.png](evidence/local-demo/04-dashboard-weather.png); live URL after Phase 8 |
 | 10 | Reservation creation and guest check-in | Front desk workflow, before/after | Now (local) |
 | 11 | Housekeeping task created automatically after check-out | Housekeeping board | Now (local) |
-| 12 | Hotel operations agent interaction (e.g. Concierge weather answer) | `/hotel-agents` → pick Concierge → chat; for a write action, approve the proposal card. Needs the Functions host (TODO below) | After the owner sets `ANTHROPIC_API_KEY` and `AI_USAGE_SIGNING_SECRET` in Netlify, stores the secret in Vault, and turns on `AI_LIVE_ENABLED=true` (this spends real money within the daily caps) |
-| 13 | Development Agent Console with the agent list (super admin) | `/agents` | Local, after the super-admin promotion, with the Functions host (the agent list is served from `/api/dev-agents`; TODO below) |
+| 12 | Hotel operations agent interaction (e.g. Concierge weather answer) | `/hotel-agents` → pick Concierge → chat; for a write action, approve the proposal card. Needs the Functions host (below) | After the owner sets `ANTHROPIC_API_KEY` and `AI_USAGE_SIGNING_SECRET` in Netlify, stores the secret in Vault, and turns on `AI_LIVE_ENABLED=true` (this spends real money within the daily caps) |
+| 13 | Development Agent Console with the agent list (super admin) | `/agents` | Local, after the super-admin promotion, with the Functions host (the agent list is served from `/api/dev-agents`; local Functions host below; captured in [12-console-agent-list.png](evidence/local-demo/12-console-agent-list.png)) |
 | 14 | Individual development agent conversation (e.g. Sable) | Console chat | After `ANTHROPIC_API_KEY` is set |
 | 15 | Proposed frontend change + **diff preview** | Console proposal view | After `ANTHROPIC_API_KEY` is set |
 | 16 | **Approval** dialog/confirmation | Console approve step | After `ANTHROPIC_API_KEY` and `GITHUB_TOKEN` are set |
@@ -41,7 +41,14 @@ scripts/local-env.sh      # writes the git-ignored .env.local from the local sta
 npm run dev               # UI at http://127.0.0.1:5173. Vite serves the SPA only; it does not serve /api/*
 ```
 
-**TODO (Kai): full-stack local command not yet established.** The SPA and the `/api/*` Functions (weather, `/hotel-agents`, `/agents`) need a Functions host. `npx netlify dev` was removed from this page: the Netlify CLI is not a project dependency (`package.json` lists only `@netlify/functions`), and `docs/DEPLOYMENT.md` §8 records that `netlify dev` has not been run. Quinn is establishing the working command. An uncommitted candidate exists in the working tree, `scripts/dev-functions.mjs` (Quinn), with the header note `npm run build && node scripts/dev-functions.mjs`. It has **not** been verified by Echo. Add a command here only after it has been run and its output recorded.
+**Full-stack local command (verified by Quinn, 2026-12-14; `e2e/demo.spec.ts` 12/12 passed against it).** `npx netlify dev` cannot run here: its edge-functions layer downloads Deno, which the sandbox network blocks. So the project ships a small, dependency-free local Functions host:
+
+```bash
+npm run build
+NODE_USE_ENV_PROXY=1 node scripts/dev-functions.mjs     # http://127.0.0.1:8888 — SPA + every /api/* function
+```
+
+It serves `dist/` with the SPA fallback and mounts each `netlify/functions/*.mts` at its `config.path`. It reads `.env.local` and deliberately **removes** `AI_LIVE_ENABLED`, `ANTHROPIC_API_KEY`, `AI_USAGE_SIGNING_SECRET`, `GITHUB_TOKEN` and `NETLIFY_API_TOKEN`, so live AI and GitHub are always off there. It is **not** Netlify: the `netlify.toml` headers are not applied (the build-time CSP meta is), and there are no edge functions. `NODE_USE_ENV_PROXY=1` is only needed behind a proxy, as in this sandbox. The automated demo run is `npx playwright test -c playwright.demo.config.ts --trace off`; add `DEMO_SCREENSHOTS=1` to recapture [evidence/local-demo/](evidence/local-demo/README.md).
 
 1. Sign up. The confirmation email arrives in Mailpit (`http://127.0.0.1:54324`, see the root `README.md`). Then create a hotel with demo data.
 2. To use the console, promote your account once with `supabase/manual/promote-super-admin.sql` (edit the email first). The script is written for the Supabase SQL Editor. Running it against the local database is not verified.

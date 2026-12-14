@@ -45,7 +45,7 @@ scripts/local-env.sh           # writes the git-ignored .env.local from the loca
 npm run dev                    # UI at http://127.0.0.1:5173
 ```
 
-**TODO (Kai):** the working command that runs the SPA **and** the `/api/*` Functions is not yet established. The Netlify CLI is not a project dependency (`package.json` lists only `@netlify/functions`; [DEPLOYMENT.md](DEPLOYMENT.md) §8). Quinn is establishing it. An uncommitted candidate, `scripts/dev-functions.mjs`, is in the working tree and is **not verified**. Until this TODO is closed, `[FN]` steps need a Plan B.
+**Full-stack local run (verified, 12/12 demo tests):** `npm run build && NODE_USE_ENV_PROXY=1 node scripts/dev-functions.mjs`, then open http://127.0.0.1:8888. This serves the SPA and every `/api/*` Function with live AI and GitHub switched off. Details and limits: [DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md#running-the-demo-locally). `[FN]` steps work with it; the Plan B column still applies when presenting without the local stack.
 
 Checklist before you start:
 

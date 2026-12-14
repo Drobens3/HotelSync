@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import health, { config } from "./health.mts";
+import health, { config } from "../../functions/health.mts";
 
 const ctx = { requestId: "test-req" } as never;
 

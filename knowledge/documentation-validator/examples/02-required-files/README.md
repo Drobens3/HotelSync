@@ -15,27 +15,27 @@
 Passes only if the real output contains every one of these strings:
 
 - `required now:`
-- `PLANNED netlify.toml`
+- `OK      netlify.toml`
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
 
 ```text
 OK      knowledge/database-engineer/README.md
 OK      knowledge/full-stack-engineer/README.md
 OK      knowledge/documentation-validator/README.md
-PLANNED netlify.toml  (later phase)
-PLANNED supabase/manual/promote-super-admin.sql  (later phase)
-PLANNED public/manifest.webmanifest  (later phase)
-PLANNED netlify/functions  (later phase)
-PLANNED supabase/migrations  (later phase)
-PLANNED docs/ARCHITECTURE.md  (later phase)
-PLANNED docs/SECURITY.md  (later phase)
-PLANNED docs/DATABASE.md  (later phase)
-PLANNED docs/API.md  (later phase)
-PLANNED docs/AI_AGENTS.md  (later phase)
-PLANNED docs/DEPLOYMENT.md  (later phase)
+OK      netlify.toml  (later phase)
+OK      supabase/manual/promote-super-admin.sql  (later phase)
+OK      public/manifest.webmanifest  (later phase)
+OK      netlify/functions  (later phase)
+OK      supabase/migrations  (later phase)
+OK      docs/ARCHITECTURE.md  (later phase)
+OK      docs/SECURITY.md  (later phase)
+OK      docs/DATABASE.md  (later phase)
+OK      docs/API.md  (later phase)
+OK      docs/AI_AGENTS.md  (later phase)
+OK      docs/DEPLOYMENT.md  (later phase)
 OK      docs/ROADMAP.md  (later phase)
 required now: 44/44 present; later-phase paths reported, not enforced
 ```

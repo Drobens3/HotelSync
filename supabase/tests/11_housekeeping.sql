@@ -36,7 +36,7 @@ select t.q_eq('room clean after the clean task is completed', $$select status fr
 select t.throws('complete twice refused', format($$select public.complete_housekeeping_task(%L)$$, (:'co'::jsonb ->> 'housekeeping_task_id')), 'task is already completed');
 select t.q_eq('housekeeping cannot read the audit log (Vera M3)', $$select count(*)::text from public.audit_logs$$, '0');
 select t.as_admin();
-select t.q_eq('task completion audited', $$select count(*)::text from public.audit_logs where action = 'housekeeping.task_completed'$$, '1');
+select t.q_eq('task completion audited', format($$select count(*)::text from public.audit_logs where action = 'housekeeping.task_completed' and entity_id = %L$$, (:'co'::jsonb ->> 'housekeeping_task_id')), '1');
 select t.as_user(t.u(4));
 
 -- update_room_status: housekeeping may only go dirty -> clean -> inspected.
@@ -50,7 +50,7 @@ select t.eq('dirty -> clean by housekeeping', public.update_room_status(t.u(121)
 select t.eq('clean -> inspected by housekeeping', public.update_room_status(t.u(121), 'inspected'), 'inspected');
 select t.throws('housekeeping cannot reopen an inspected room', $$select public.update_room_status(t.u(121), 'dirty')$$, 'insufficient privileges');
 select t.as_admin();
-select t.q_eq('status change audited', $$select details ->> 'from' || '>' || (details ->> 'to') from public.audit_logs where action = 'room.status_changed' and details ->> 'to' = 'inspected'$$, 'clean>inspected');
+select t.q_eq('status change audited', $$select details ->> 'from' || '>' || (details ->> 'to') from public.audit_logs where action = 'room.status_changed' and organization_id = t.u(100) and details ->> 'to' = 'inspected'$$, 'clean>inspected');
 select t.as_user(t.u(4));
 select t.throws('invalid status refused', $$select public.update_room_status(t.u(121), 'sleeping')$$, 'invalid room status');
 select t.throws('occupied cannot be set by hand', $$select public.update_room_status(t.u(121), 'occupied')$$, 'invalid room status');
@@ -67,7 +67,7 @@ select t.q_eq('clean task closed by the status change', format($$select status f
 -- Out of order needs a reason; housekeeping cannot bring the room back.
 select t.throws('out_of_order without reason refused', $$select public.update_room_status(t.u(122), 'out_of_order')$$, 'a reason of 3-200 characters is required');
 select t.eq('front_desk sets out_of_order with reason', public.update_room_status(t.u(122), 'out_of_order', 'Water leak in bathroom'), 'out_of_order');
-select t.q_eq('reason is audited', $$select details ->> 'reason' from public.audit_logs where action = 'room.status_changed' and details ->> 'to' = 'out_of_order'$$, 'Water leak in bathroom');
+select t.q_eq('reason is audited', $$select details ->> 'reason' from public.audit_logs where action = 'room.status_changed' and organization_id = t.u(100) and details ->> 'to' = 'out_of_order'$$, 'Water leak in bathroom');
 select t.as_user(t.u(4));
 select t.throws('housekeeping cannot bring an out_of_order room back', $$select public.update_room_status(t.u(122), 'clean')$$, 'insufficient privileges');
 select t.as_user(t.u(5));

@@ -20,7 +20,7 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
 
 ```text
 {
@@ -34,8 +34,8 @@ Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
     "frontend-development"
   ],
   "knowledge_files": 5,
-  "system_chars": 17245,
-  "approx_tokens": 4311,
+  "system_chars": 17240,
+  "approx_tokens": 4310,
   "tools": [
     "propose_code_change"
   ],

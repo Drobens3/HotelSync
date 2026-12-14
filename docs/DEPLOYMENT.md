@@ -108,7 +108,7 @@ python3 scripts/check_netlify_toml.py          # asserts CSP/headers/redirects (
 node --experimental-strip-types --env-file=.env.local netlify/tests/live-me.mts
 ```
 
-The Netlify CLI is not installed in this environment, so `netlify dev` / `netlify build` have not been run. Handlers are tested by importing them.
+The Netlify CLI is not a project dependency. `npx netlify-cli dev --offline` was tried on 2026-12-14 and fails in this sandbox: its edge-functions proxy downloads Deno from a blocked host. `netlify build` has not been run. Handlers are tested by importing them, and end-to-end through `scripts/dev-functions.mjs`, a local stand-in that does not apply `netlify.toml` headers. Function unit tests live in `netlify/tests/functions/`, because Netlify deploys every file in `netlify/functions/` as a function; `check_netlify_toml.py` enforces that.
 
 ## 9. Not yet verified
 

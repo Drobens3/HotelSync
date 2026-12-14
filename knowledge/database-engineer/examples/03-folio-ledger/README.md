@@ -20,18 +20,18 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
 
 ```text
-psql:example.sql:4: NOTICE:  schema "ex_folio" does not exist, skipping
+psql:example.sql:6: NOTICE:  schema "ex_folio" does not exist, skipping
 --- Post room charge $189.00 + 12% tax (basis points 1200, half-up) + payment $100
 --- Retry the same payment (expect ERROR: duplicate key ... idempotency)
-psql:example.sql:28: ERROR:  duplicate key value violates unique constraint "folio_transactions_folio_id_idempotency_key_key"
+psql:example.sql:30: ERROR:  duplicate key value violates unique constraint "folio_transactions_folio_id_idempotency_key_key"
 DETAIL:  Key (folio_id, idempotency_key)=(1, pay-abc) already exists.
 --- Try to edit history (expect ERROR: permission denied)
-psql:example.sql:30: ERROR:  permission denied for table folio_transactions
---- Try to delete history (expect ERROR: permission denied)
 psql:example.sql:32: ERROR:  permission denied for table folio_transactions
+--- Try to delete history (expect ERROR: permission denied)
+psql:example.sql:34: ERROR:  permission denied for table folio_transactions
 --- Correction is a reversing entry instead
 --- Balance computed by the database (expect 18900 + 2268 - 10000 - 500 = 10668 cents)
  folio_id | balance_minor | balance 
@@ -39,7 +39,7 @@ psql:example.sql:32: ERROR:  permission denied for table folio_transactions
         1 |         10668 | $106.68
 (1 row)
 
-psql:example.sql:39: NOTICE:  drop cascades to table folio_transactions
+psql:example.sql:41: NOTICE:  drop cascades to table folio_transactions
 ```
 
 ## Result

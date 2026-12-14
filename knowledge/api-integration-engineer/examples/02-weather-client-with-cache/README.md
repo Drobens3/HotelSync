@@ -20,7 +20,7 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
 
 ```text
 [MOCKED] PASS miss → parsed {
@@ -41,7 +41,7 @@ Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
 [MOCKED] PASS timeout → unavailable (no invented data) { unavailable: true, reason: 'timeout' }
 [MOCKED] PASS API error surfaced: open_meteo_400: Latitude must be in range of -90 to 90°. Given: 999.0.
 [MOCKED] PASS invalid coordinates rejected before any request
-[LIVE] PASS real Open-Meteo response: {"asOf":"2026-12-13T22:00","current":{"temp":76.7,"feelsLike":77,"wind":20.1,"condition":"Overcast","units":{"time":"iso8601","interval":"seconds","temperature_2m":"°F","apparent_temperature":"°F","precipitation":"mm","weather_code":"wmo code","wind_speed_10m":"mp/h","is_day":""}},"daily":[{"date":"2026-12-13","high":80.4,"low":73.6,"rainChance":21,"condition":"Overcast"},{"date":"2026-12-14","high":81.2,"low":76.2,"rainChance":39,"condition":"Overcast"},{"date":"2026-12-15","high":79.7,"low":66.7,"rainChance":85,"condition":"Slight rain showers"}]}
+[LIVE] PASS real Open-Meteo response: {"asOf":"2026-12-14T06:30","current":{"temp":76.3,"feelsLike":78.1,"wind":17.1,"condition":"Overcast","units":{"time":"iso8601","interval":"seconds","temperature_2m":"°F","apparent_temperature":"°F","precipitation":"mm","weather_code":"wmo code","wind_speed_10m":"mp/h","is_day":""}},"daily":[{"date":"2026-12-14","high":80.6,"low":76.3,"rainChance":17,"condition":"Moderate drizzle"},{"date":"2026-12-15","high":80.1,"low":64.3,"rainChance":90,"condition":"Moderate rain"},{"date":"2026-12-16","high":71.9,"low":60.1,"rainChance":90,"condition":"Moderate rain showers"}]}
 ```
 
 ## Result

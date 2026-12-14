@@ -1,14 +1,25 @@
 import { execFileSync } from "node:child_process";
 import { env } from "./env";
 
+/** Exact hostname check (Vera, Phase 9): a substring match would accept e.g. localhost.example.net. */
+function assertLocalDb(): void {
+  let host = "";
+  try {
+    host = new URL(env.dbUrl).hostname;
+  } catch {
+    /* fall through: refuse */
+  }
+  if (!["127.0.0.1", "localhost", "[::1]", "::1"].includes(host)) throw new Error("Refusing to run SQL against a non-local database");
+}
+
 /** Runs SQL as the DB owner against the LOCAL stack only (test setup/teardown, never from the app). */
 export function psql(sql: string): string {
-  if (!/(127\.0\.0\.1|localhost)/.test(env.dbUrl)) throw new Error("Refusing to run SQL against a non-local database");
+  assertLocalDb();
   return execFileSync("psql", [env.dbUrl, "-X", "-v", "ON_ERROR_STOP=1", "-At", "-c", sql], { encoding: "utf8" }).trim();
 }
 
 export function psqlFile(file: string): string {
-  if (!/(127\.0\.0\.1|localhost)/.test(env.dbUrl)) throw new Error("Refusing to run SQL against a non-local database");
+  assertLocalDb();
   return execFileSync("psql", [env.dbUrl, "-X", "-v", "ON_ERROR_STOP=1", "-f", file], { encoding: "utf8" });
 }
 

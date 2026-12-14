@@ -20,13 +20,10 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
 
 ```text
-psql:../../../_shared/supabase_auth_stub.sql:10: NOTICE:  schema "auth" already exists, skipping
-psql:../../../_shared/supabase_auth_stub.sql:11: NOTICE:  relation "users" already exists, skipping
 psql:example.sql:4: NOTICE:  schema "ex_rls" does not exist, skipping
-psql:example.sql:6: NOTICE:  schema "private" already exists, skipping
  simulate_login 
 ----------------
  

@@ -99,6 +99,21 @@ The owner asked for speed, so these four phases ran as one programme ([PROGRESS.
 
 ---
 
+### Phase 9 — University demonstration materials
+- **Wave 1 (parallel):**
+  - **Quinn** built the local Functions host, the 12-test demo suite and 13 real local screenshots.
+  - **Echo** wrote the presenter script and this summary, and audited the checklist.
+- **Wave 2:** **Kai** fixed what they found:
+  - test files that Netlify would have deployed as functions;
+  - a misleading console AI message;
+  - cramped mobile weather tiles;
+  - a cross-run SQL test;
+  - stale docs and examples.
+
+  He then recaptured the screenshots.
+- **Wave 3:** **Vera** gave GO, with two low items that Kai fixed: an exact-hostname guard for test SQL, and a malformed-URL crash in the local host.
+- Source: [PROGRESS.md](PROGRESS.md#phase-9--university-demonstration-materials).
+
 ## 3. Review gates
 
 | Gate | Who | Scope | Evidence |

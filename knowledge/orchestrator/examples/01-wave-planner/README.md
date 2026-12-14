@@ -20,7 +20,7 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
 
 ```text
 Wave 1 (parallel x4): Ellis → schema: reservations/rooms/folios; Wren → check-in flow design; Miles → weather service; Sage → auth helper for functions
@@ -28,7 +28,7 @@ Wave 2 (parallel x2): Alex → reservation + front desk API; Alex → dashboard 
 Wave 3 (parallel x2): Alex → front desk UI; Vera → security review
 Wave 4 (parallel x2): Sable → visual polish; Quinn → QA e2e tests
 Wave 5 (parallel x1): Echo → docs + link check
-Cycle check: cycle detected among: {'b', 'a'}
+Cycle check: cycle detected among: {'a', 'b'}
 ```
 
 ## Result

@@ -20,7 +20,7 @@ vi.mock("@supabase/supabase-js", () => ({
   }),
 }));
 
-import me from "./me.mts";
+import me from "../../functions/me.mts";
 
 const ctx = { requestId: "test-req" } as never;
 const call = (headers: Record<string, string> = {}, method = "GET") =>

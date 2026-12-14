@@ -152,9 +152,24 @@ export default function AgentsConsole() {
   );
 }
 
+const AI_OFF_TEXT: Record<string, string> = {
+  live_ai_disabled:
+    "Live AI is switched off to avoid any cost (owner decision). Nothing is sent to Claude until the owner sets AI_LIVE_ENABLED=true in Netlify, together with ANTHROPIC_API_KEY and AI_USAGE_SIGNING_SECRET; see docs/AGENT_CONSOLE.md.",
+  missing_signing_secret:
+    "Live AI is not fully configured: AI_USAGE_SIGNING_SECRET (at least 32 characters, also stored in Supabase Vault) is missing, so usage could not be recorded and no agent can reply; see docs/AGENT_CONSOLE.md.",
+};
+
+function aiOffText(config: ConsoleConfig): string {
+  return (config.ai_disabled_reason && AI_OFF_TEXT[config.ai_disabled_reason]) || ERROR_TEXT.ai_not_configured;
+}
+
 function StatusStrip({ config }: { config: ConsoleConfig }) {
   const items = [
-    { label: "AI provider", ok: config.ai_configured, text: config.ai_configured ? "Configured" : "Not configured" },
+    {
+      label: "AI provider",
+      ok: config.ai_configured,
+      text: config.ai_configured ? "Configured" : config.ai_disabled_reason === "live_ai_disabled" ? "Switched off" : "Not configured",
+    },
     {
       label: "GitHub commits",
       ok: config.github_configured,
@@ -176,7 +191,7 @@ function StatusStrip({ config }: { config: ConsoleConfig }) {
           </div>
         ))}
       </dl>
-      {!config.ai_configured && <Alert tone="warn">{ERROR_TEXT.ai_not_configured}</Alert>}
+      {!config.ai_configured && <Alert tone="warn">{aiOffText(config)}</Alert>}
       {!config.github_configured && <Alert tone="warn">{ERROR_TEXT.github_not_configured}</Alert>}
     </div>
   );
@@ -259,13 +274,13 @@ function ChatPanel({
           rows={3}
           disabled={!config.ai_configured}
           className="w-full rounded-xl border border-control bg-surface px-3 py-2 text-base text-fg"
-          placeholder="e.g. Update src/components/weather/WeatherCard.tsx to show three days"
+          placeholder="e.g. Add a feature about offline mode to public/content/landing-features.json"
         />
         <Button type="submit" loading={sending} disabled={!config.ai_configured || message.trim() === ""}>
           <Send className="size-4" aria-hidden="true" />
           Send
         </Button>
-        {!config.ai_configured && <p className="text-sm text-muted">Sending is unavailable until the AI provider is configured.</p>}
+        {!config.ai_configured && <p className="text-sm text-muted">Sending is unavailable while live AI is off or not configured.</p>}
       </form>
     </Card>
   );

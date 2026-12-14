@@ -225,7 +225,8 @@ test("super_admin sees the Development Agent Console with 15 agents and the AI-o
     await expect(p.getByTestId("agent-list").locator("li")).toHaveCount(15);
     const status = p.getByTestId("console-status");
     await expect(status).toContainText("AI provider");
-    await expect(status).toContainText("Not configured");
+    await expect(status).toContainText("Switched off");
+    await expect(p.getByText(/Live AI is switched off to avoid any cost/)).toBeVisible();
     await expect(p.getByRole("button", { name: /^Send/ })).toBeDisabled();
     await shot(p, "12-console-agent-list");
     const { token } = await passwordLogin(su.email, su.password);

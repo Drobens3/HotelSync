@@ -19,11 +19,13 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
 
 ```text
 psql:../../../_shared/supabase_auth_stub.sql:10: NOTICE:  schema "auth" already exists, skipping
 psql:../../../_shared/supabase_auth_stub.sql:11: NOTICE:  relation "users" already exists, skipping
+psql:example.sql:4: NOTICE:  table "profiles" does not exist, skipping
+psql:example.sql:25: NOTICE:  trigger "on_auth_user_created" for relation "auth.users" does not exist, skipping
 --- Sign-up #1 (the first user) and #2, one tries to smuggle platform_role via metadata
 --- Expect both rows with platform_role = user (first user is NOT auto-promoted; metadata ignored)
         email         | display_name | platform_role 
@@ -34,6 +36,7 @@ psql:../../../_shared/supabase_auth_stub.sql:11: NOTICE:  relation "users" alrea
 --- Mallory updates own display name (expect UPDATE 1)
 --- Mallory promotes herself (expect ERROR: permission denied for table profiles)
 psql:example.sql:42: ERROR:  permission denied for table profiles
+HINT:  Grant the required privileges to the current role with: GRANT UPDATE ON public.profiles TO authenticated;
 --- Mallory reads other profiles (expect only her own row)
  display_name | platform_role 
 --------------+---------------

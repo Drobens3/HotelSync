@@ -63,6 +63,11 @@ redirects = cfg.get("redirects", [])
 check(bool(redirects) and redirects[-1].get("from") == "/*" and redirects[-1].get("to") == "/index.html" and redirects[-1].get("status") == 200, "SPA fallback is the last redirect")
 check(cfg.get("functions", {}).get("directory") == "netlify/functions", "functions.directory")
 check(not re.search(r"(?im)^\s*[^#\n]*(api[_-]?key|token|secret|service_role)[^#\n]*=", raw), "no secret-like keys in netlify.toml")
+# Netlify deploys every file in the functions directory as a function: only *.mts entry points belong there.
+fn_dir = os.path.join(os.path.dirname(os.path.abspath(path)), "netlify", "functions")
+if os.path.isdir(fn_dir):
+    extra = sorted(f for f in os.listdir(fn_dir) if not f.endswith(".mts") or ".test." in f or ".spec." in f)
+    check(not extra, "netlify/functions holds only *.mts function entry points" + (f" (found: {', '.join(extra)})" if extra else ""))
 
 # Built document: the Vite plugin (build/supabaseCsp.ts) must have pinned connect-src to ONE project
 # origin via <meta http-equiv="Content-Security-Policy"> (Vera F3). Skipped when dist/ is absent.

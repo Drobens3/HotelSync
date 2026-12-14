@@ -476,3 +476,98 @@ These are on `claude/wizardly-newton-irlke2`; GitHub confirmed each push.
 - **Phase 9:** the university demonstration ([DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md)), once the site is deployed.
 - **Phase 10:** commercial expansion (future).
 - Recommended security follow-up: an AST-based console check (Vera).
+
+## Phase 9 — University demonstration materials
+
+**Status:** local demonstration ready and verified; the hosted demonstration waits on the owner's free Netlify/Supabase setup (Phase 8 owner actions) · **Date:** 2026-12-14 · **Authorized by the owner:** "continue with phase 9"
+
+### Completed
+- **Full-stack local run.**
+  - Until now the browser tests had never run the Netlify Functions (`/api/*`).
+  - `npx netlify-cli dev --offline` fails in this sandbox: its edge-functions layer downloads Deno from a blocked host.
+  - Quinn therefore wrote `scripts/dev-functions.mjs`, a dependency-free local host bound to `127.0.0.1`. It serves `dist/` and every `netlify/functions/*.mts` at its `config.path`. It strips all AI and GitHub secrets, so live AI and GitHub are always off there.
+  - It is not Netlify: the `netlify.toml` headers are not applied.
+- **Demo test suite:** `e2e/demo.spec.ts` with `playwright.demo.config.ts`, 12 tests in real Chromium. It walks the presentation path:
+  - health and auth APIs;
+  - the public pages;
+  - sign-up with email confirmation;
+  - a hotel with demo data;
+  - the dashboard with the **real Open-Meteo** weather card and attribution;
+  - reservation, room assignment, check-in;
+  - a card number refused in the folio, then a payment;
+  - check-out and the automatic housekeeping task;
+  - the hotel agents in the AI-off state, with no Claude request;
+  - a non-admin denied `/agents` (redirect, API 403, self-promotion refused);
+  - a super_admin seeing the console with 15 agents;
+  - the Pixel 7 dashboard.
+- **Evidence:** 13 real screenshots of the local stack in [evidence/local-demo/](evidence/local-demo/README.md), each labelled with what it shows. These are local captures with demo data and live AI off, not the hosted site and not interview screenshots.
+- **Presenter script and collaboration record:**
+  - [DEMO_SCRIPT.md](DEMO_SCRIPT.md): 12–15 minutes, every step mapped to an assignment requirement, with a Plan B for anything that needs the hosted site or keys.
+  - [COLLABORATION.md](COLLABORATION.md): who did what across Phases 1–8, with sources.
+- **Checklist audit (Echo):**
+  - every "Done" row was checked against files that exist;
+  - stale counts and statuses were corrected;
+  - rows 41–43 were added.
+- **Fixes found while preparing the demo:**
+  - **Netlify Functions directory.** The function unit tests sat in `netlify/functions/`, where Netlify would deploy them as functions. They moved to `netlify/tests/functions/`, and `check_netlify_toml.py` now enforces that only `*.mts` entry points live there (31 rules).
+  - **Console AI-off message.** The console blamed a missing `ANTHROPIC_API_KEY` even when live AI was simply switched off. It now shows the server's real reason ("Switched off"). Its example prompt also pointed at a file that does not exist; it now points at the data file the console may edit.
+  - **Weather tiles.** On phones the 5-day forecast text spilled out of its tiles; it now uses 3 columns on narrow screens.
+  - **Housekeeping SQL test.** `11_housekeeping.sql` counted audit rows from other runs; its audit checks now count only their own task or organization.
+  - **Knowledge examples.** Three examples broke on this environment or had stale expectations; all **31 runnable examples pass again** (5 are documentation-only).
+  - **Stale docs:**
+    - tool and agent counts and the old $5/$2 budget figures (AI_AGENTS.md, AGENT_CONSOLE.md, INTERVIEWS.md);
+    - ADR-003 and ADR-004 amendments (paths as built; `prebuild`, not CI, keeps the registry fresh).
+
+### Agents, waves and handoffs
+| Wave | Agents (parallel) | Work | Handoff |
+|---|---|---|---|
+| 1 | **Quinn**, **Echo** | Quinn: local Functions host, demo suite, screenshots · Echo: presenter script, collaboration summary, checklist audit | Quinn's findings (functions directory, mobile tiles, denial UX) → Kai; Echo's 10 inconsistencies → Kai |
+| 2 | **Kai** | Fixed the findings above, recaptured the screenshots, re-ran the knowledge examples | → Vera |
+| 3 | **Vera** | Phase 9 review | GO; two low items fixed by Kai (below) |
+
+### Peer reviews
+- **Vera: GO.**
+  - `dev-functions.mjs` binds only to `127.0.0.1` and has no path traversal.
+  - The console text shows variable names only.
+  - The moved tests and the new checker rule are correct.
+  - She viewed every changed screenshot: no secrets, and the guest data is fake.
+- **Two low items, both fixed:**
+  - The e2e "local database only" guard was a substring match. It is now an exact hostname check in `e2e/helpers/db.ts`.
+  - A malformed URL could crash the local Functions host. It now answers 400, verified with `curl`.
+- **Caption for screenshot 11:** it now says the user is redirected, not shown a denial message.
+
+### Tests (run by Kai, 2026-12-14, after all fixes)
+| Suite | Result |
+|---|---|
+| Demo suite, real Chromium against the local full stack (`npx playwright test -c playwright.demo.config.ts --trace off`) | **12 passed**. Quinn saw one transient Open-Meteo failure in 5 earlier runs; the cause was not verified, so the live weather step can be flaky |
+| End-to-end (`npx playwright test --trace off`) | **40 passed, 1 skipped** (the Google redirect) |
+| PWA | **14 passed** |
+| SQL tests (`bash supabase/tests/run.sh`) | **17/17 files passed** |
+| Unit and component tests (`npx vitest run`) | **523 passed** (25 files) |
+| Type check / build | clean / built |
+| Knowledge examples (`EXAMPLES_DATABASE_URL=… python3 scripts/run_knowledge_examples.py`) | **31 passed, 0 failed, 5 not executable** (documentation-only) |
+| Validators | agents, skills matrix, docs (0 broken links), required files 44/44, hotel agents, `check_netlify_toml.py` 31/31: all OK |
+| Secret scan | 0 findings |
+
+**Not tested:**
+- the hosted site;
+- a real Claude call;
+- a real GitHub commit;
+- WebKit/Safari and real phones;
+- `netlify.toml` headers, which the local host does not apply.
+
+### Deployment
+None. Nothing paid was provisioned.
+
+### Known limitations
+- The local Functions host is a stand-in for Netlify.
+- A non-admin opening `/agents` is silently redirected rather than shown a message. The server still answers 403; this is a UX choice, kept.
+- The live weather step depends on Open-Meteo being reachable.
+
+### Required owner actions
+1. Phase 8 hosted setup (see the Phase 8 report above).
+2. Rehearse with [DEMO_SCRIPT.md](DEMO_SCRIPT.md). Decide whether to present hosted or local, and whether to switch live AI on for the demo (it costs at most the daily caps).
+3. Capture the interview screenshots (`docs/INTERVIEWS.md`); they cannot be generated.
+
+### Next phase
+- **Phase 10:** commercial expansion (future, not started).

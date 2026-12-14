@@ -19,9 +19,9 @@ vi.mock("@supabase/supabase-js", () => ({
   }),
 }));
 
-import weather from "./weather.mts";
-import { defaultClient } from "../lib/openMeteo.ts";
-import { rawFixture } from "../lib/openMeteo.fixture.ts";
+import weather from "../../functions/weather.mts";
+import { defaultClient } from "../../lib/openMeteo.ts";
+import { rawFixture } from "../../lib/openMeteo.fixture.ts";
 
 const PID = "7b0e5b3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
 const ctx = { requestId: "test-req" } as never;

@@ -18,17 +18,17 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
 
 ```text
 Running 6 tests using 2 workers
-  ✓  1 [pixel-7] › offline.spec.cjs:12:1 › offline banner appears and mutating actions are disabled (128ms)
-  ✓  2 [desktop-chromium] › offline.spec.cjs:12:1 › offline banner appears and mutating actions are disabled (134ms)
-  ✓  3 [pixel-7] › offline.spec.cjs:22:1 › mocked API: reservation create shows server result, never a fake success (150ms)
-  ✓  4 [desktop-chromium] › offline.spec.cjs:22:1 › mocked API: reservation create shows server result, never a fake success (136ms)
-  ✓  5 [iphone-13-chromium] › offline.spec.cjs:12:1 › offline banner appears and mutating actions are disabled (97ms)
-  ✓  6 [iphone-13-chromium] › offline.spec.cjs:22:1 › mocked API: reservation create shows server result, never a fake success (121ms)
-  6 passed (1.4s)
+  ✓  1 [pixel-7] › offline.spec.cjs:12:1 › offline banner appears and mutating actions are disabled (143ms)
+  ✓  2 [desktop-chromium] › offline.spec.cjs:12:1 › offline banner appears and mutating actions are disabled (135ms)
+  ✓  3 [pixel-7] › offline.spec.cjs:22:1 › mocked API: reservation create shows server result, never a fake success (148ms)
+  ✓  4 [desktop-chromium] › offline.spec.cjs:22:1 › mocked API: reservation create shows server result, never a fake success (127ms)
+  ✓  5 [iphone-13-chromium] › offline.spec.cjs:12:1 › offline banner appears and mutating actions are disabled (105ms)
+  ✓  6 [iphone-13-chromium] › offline.spec.cjs:22:1 › mocked API: reservation create shows server result, never a fake success (131ms)
+  6 passed (1.6s)
 ```
 
 ## Result

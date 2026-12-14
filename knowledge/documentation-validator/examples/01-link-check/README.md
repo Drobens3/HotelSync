@@ -18,10 +18,10 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 03:13 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 11:30 UTC** (exit code 0):
 
 ```text
-markdown files: 148, links: 303, external: 1, broken internal: 0
+markdown files: 212, links: 560, external: 5, broken internal: 0
 ```
 
 ## Result

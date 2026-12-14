@@ -30,7 +30,7 @@ All responses from the Functions are JSON with `Cache-Control: no-store`. Errors
   - `500 internal_error`
 - **Source:** `netlify/functions/me.mts`; the guard is `netlify/lib/auth.ts`.
 - **Tests:**
-  - `netlify/functions/me.test.ts`: getClaims is mocked.
+  - `netlify/tests/functions/me.test.ts`: getClaims is mocked.
   - `netlify/tests/live-me.mts`: runs live against the local stack.
 
 ### `GET /api/weather?property_id=<uuid>`
@@ -69,9 +69,9 @@ All responses from the Functions are JSON with `Cache-Control: no-store`. Errors
 - **Licensing and commercial use:**
   - The free endpoint is for **non-commercial use only** (https://open-meteo.com/en/terms). A commercial HotelSync launch needs a paid Open-Meteo plan. Set `OPEN_METEO_API_KEY` in the Netlify environment (never in code or `netlify.toml`). When it is set, the Function calls `https://customer-api.open-meteo.com/v1/forecast` with `apikey=`. Nothing else changes.
   - The data is CC BY 4.0 on both tiers. The UI must show "Weather data by Open-Meteo.com" linked to https://open-meteo.com/ next to the weather. `src/components/WeatherCard.tsx` does this, and the API returns the `attribution` object.
-- **Source:** `netlify/functions/weather.mts`, `netlify/lib/openMeteo.ts`. The UI is `src/components/WeatherCard.tsx` and `src/lib/weather.ts`. The Vite dev server does not run Functions, so the card shows "Weather service unavailable" there. Use `netlify dev` for the full stack.
+- **Source:** `netlify/functions/weather.mts`, `netlify/lib/openMeteo.ts`. The UI is `src/components/WeatherCard.tsx` and `src/lib/weather.ts`. The Vite dev server does not run Functions, so the card shows "Weather service unavailable" there. For the full stack locally use `scripts/dev-functions.mjs` (see [DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md#running-the-demo-locally)); `netlify dev` cannot run in this sandbox.
 - **Tests:**
-  - MOCKED: `netlify/lib/openMeteo.test.ts`, `netlify/functions/weather.test.ts`, `src/components/WeatherCard.test.tsx`. Fetch and Supabase are fakes.
+  - MOCKED: `netlify/lib/openMeteo.test.ts`, `netlify/tests/functions/weather.test.ts`, `src/components/WeatherCard.test.tsx`. Fetch and Supabase are fakes.
   - LIVE (real Open-Meteo): `NODE_USE_ENV_PROXY=1 node --experimental-strip-types netlify/tests/live-weather.mts`. The variable is only needed behind a proxy.
   - LIVE end-to-end (local Supabase + real Open-Meteo): `NODE_USE_ENV_PROXY=1 node --experimental-strip-types --env-file=.env.local netlify/tests/live-weather-e2e.mts`.
 

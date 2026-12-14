@@ -68,6 +68,15 @@ describe("AgentsConsole", () => {
     expect(screen.getByRole("button", { name: /send/i })).toBeDisabled();
   });
 
+  it("says live AI is switched off (not a missing key) when that is the server's reason", async () => {
+    api.listAgents.mockResolvedValue({ agents, config: { ...config, ai_configured: false, ai_disabled_reason: "live_ai_disabled" } });
+    render(<AgentsConsole />);
+    expect(await screen.findByText(/Live AI is switched off to avoid any cost/)).toBeInTheDocument();
+    expect(screen.queryByText(/has no ANTHROPIC_API_KEY/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("console-status")).toHaveTextContent("Switched off");
+    expect(screen.getByRole("button", { name: /send/i })).toBeDisabled();
+  });
+
   it("shows budget_exceeded returned by the server", async () => {
     api.chat.mockRejectedValue(new ApiError(429, "budget_exceeded", "($5.00 spent of $5.00)"));
     render(<AgentsConsole />);

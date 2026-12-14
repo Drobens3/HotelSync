@@ -57,8 +57,15 @@ routes.sort((a, b) => b.pattern.length - a.pattern.length);
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".txt": "text/plain; charset=utf-8", ".map": "application/json" };
 
 function serveStatic(req, res, pathname) {
-  let file = path.join(DIST, path.normalize(decodeURIComponent(pathname)));
-  if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    res.writeHead(400).end(); // malformed percent-encoding (Vera, Phase 9): refuse instead of crashing
+    return;
+  }
+  let file = path.join(DIST, path.normalize(decoded));
+  if (file !== DIST && !file.startsWith(DIST + path.sep)) { res.writeHead(403).end(); return; }
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, "index.html"); // SPA rewrite (status 200)
   res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream", "x-content-type-options": "nosniff" });
   fs.createReadStream(file).pipe(res);
