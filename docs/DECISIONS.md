@@ -135,3 +135,12 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
 - **Status:** Accepted on 2026-12-14. Decided by the owner, who answered "no" to "Should housekeeping and view-only staff be able to see guest personal details?"
 - **Decision:** Only `owner`, `manager`, `front_desk` and `accountant` can read guest PII: name, email, phone, notes, and the guest link on reservations. `housekeeping` and `viewer` see room and stay data without guest identity.
 - **Enforcement:** In the database, through RLS and column privileges or views, never only in the UI. Implemented in Phase 4.
+
+## ADR-015 — Recording AI usage without a service key
+
+- **Status:** Accepted (2026-12-14).
+- **Context:** ADR-011 forbids a service-role key, so Netlify Functions act as the user. `private.record_ai_usage` therefore needs a caller the user's JWT can reach.
+- **Decision:**
+  - Add a `public.record_ai_usage(...)` invoker wrapper that validates its input. Token counts and cost must be at or above 0, the kind must be `hotel` or `dev`, the caller must be a member of the organization (or super_admin for `dev`), and the user is always `auth.uid()`.
+  - The Function checks the budget before each Claude call and records usage after it.
+- **Consequences:** A user calling the RPC directly can only add usage, which reduces their own organization's budget. They cannot lower recorded spend: rows are insert-only and negative values are rejected. Nova's console keeps its own `dev_ai_usage` table, so dev spend is recorded twice; consolidating the two is tracked as a follow-up.
