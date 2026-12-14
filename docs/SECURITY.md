@@ -27,6 +27,9 @@ Owner: Vera (security-engineer). The Phase 3 baseline was reviewed on 2026-12-14
 | 2026-12-14 | Vera | Phases 4–7: workflow RPCs, folios, PII lockdown, Development Agent Console, hotel-agent runtime, frontend guards | **GO with conditions.** 0 critical, 0 high, 5 medium, 8 low/info. Verified OK: RLS on every table, definer `search_path`, no anon grants, guest data hidden from housekeeping/viewer, append-only ledgers, both approval flows, the forbidden-path allow-list, no service-role key. Fixes and open decisions: see below |
 | 2026-12-14 | Vera | Phase 8, first pass: signed usage, live-AI switch, caps, console content checks, allow-list change, CSP, deploy checks | **GO with conditions C1–C3.** F1 and F2 medium, F3–F5 low, F6–F7 info/low; PoCs and DB probes, all rolled back |
 | 2026-12-14 | Vera | Phase 8 re-review of the fixes | **GO with condition C4.** C1–C3, F4 and F7 fixed and probed; F5 accepted as documented. New F8 (medium), fixed by Kai in the same push (below) |
+| 2026-12-14 | Vera | Phase 10, first pass: operations migration (work orders, inventory ledger, shifts, forecast, analytics), 12 new hotel-agent tools, ADR-018 | **GO with conditions.** 0 critical/high/medium, 6 low (P10-L1–L6), 1 info (P10-I1). Verified OK by rolled-back probes: tenant isolation of every new RPC, private helpers not client-callable, append-only stock ledger (incl. TRUNCATE), unit costs hidden from housekeeping, pinned agent args |
+| 2026-12-14 | Vera | Phase 10 re-review: fixes for P10-L1–L5/I1 and the Phase 10 UI | **GO with conditions.** Fixes hold; UI clean (plain-text rendering, no costs to housekeeping, role gating matches the database). New lows P10-F1–F3, info P10-Ia–Ic |
+| 2026-12-14 | Vera | Phase 10 final re-check: fixes for P10-F1–F3, Ib, Ic | **GO with conditions.** Reject authorization, revokes and the card walker sound (walker bounded by the 4,000-byte args cap). New lows P10-R1 (regression), P10-R2; info P10-I-1 |
 
 ### Phases 4–7 findings and status
 | # | Finding | Status |
@@ -58,6 +61,27 @@ Owner: Vera (security-engineer). The Phase 3 baseline was reviewed on 2026-12-14
 | F6 | The owner pastes the signing secret into the SQL Editor | **Mitigated:** instructions to avoid saved snippets and history, or to use the dashboard Vault page instead (`supabase/manual/`) |
 | F7 | `verify_deploy.mjs` could not see a legacy service-role JWT | **Fixed:** JWT-shaped strings are decoded and `role` is checked |
 | F8 | An allow-listed `*.test.tsx` would run under `npm test` on developer machines, and a Function-constructor trick (R1) passes the static checks | **Fixed:** test, spec, story and `__tests__`/`__mocks__` paths are denied (`allowlist.ts`, reviewed by Vera as the fix she proposed); vitest excludes the console-editable folders; regression tests. **Residual R1:** a determined author can still smuggle code past `codeSafety.ts`. It is accepted only because such code is never bundled or run; any future import of those folders needs Vera's review (the guard test fails otherwise). An AST-based check is the recommended next step |
+
+
+### Phase 10 findings and status
+IDs carry a `P10-` prefix so they do not clash with the Phases 4–7 IDs above. Fix migrations: `20261220000003_phase10_review_fixes.sql`, `20261220000004_phase10_rereview_fixes.sql`, `20261220000005_phase10_final_fixes.sql`; tests `supabase/tests/43_*`, `44_*` (and the final-fix tests).
+
+| # | Finding | Status |
+|---|---|---|
+| P10-L1 | Approval was per tool, so a role the executing RPC refuses for those arguments could approve and use up the proposal | **Fixed:** approvers are the tool map ∩ the roles the RPC accepts for those arguments and that row (`private.can_approve_hotel_proposal`), mirrored in `catalog.ts` |
+| P10-L2 | A member could use a pending proposal's idempotency key first and block the approved execution | **Fixed:** the `hotel-proposal:` prefix is reserved for the approver of that proposal (approved/executed, same org and tool, matching values), in folio postings and stock movements |
+| P10-L3 | The card-number check missed dots, slashes, double spaces and "cvv 123" | **Fixed:** 13–19 digits with short separators (Luhn for 13–15), CVV-style patterns; SQL and TS twins. **Remaining:** digits split by letters, full-width digits, 4+ separators, a number split across fields or across separate short strings are not detected (heuristic) |
+| P10-L4 | `create_hotel_proposal` had no card check in the database | **Fixed**, then regressed for numeric JSON values (P10-R1), see below |
+| P10-L5 | Work-order free text can carry prompt injection to other users' agents; approvers saw raw ids | **Mitigated:** tool results stay wrapped as untrusted data and writes still need human approval; the approval card shows resolved, human-readable arguments and labels free text "entered by staff — not verified"; everything is rendered as plain text |
+| P10-L6 | Staff free text (work orders, notes) may contain guest details and is readable by all roles | **Accepted (documented limitation, ADR-017):** UI guidance and review; the database cannot prove text is PII-free |
+| P10-I1 | Maintenance prompt claim and Inventory agent roles did not match the database | **Fixed:** prompt corrected; housekeeping added to the Inventory agent (it may only approve usage) |
+| P10-F1 | Upper-case UUIDs made an approved proposal fail at execution | **Fixed:** the runtime lower-cases UUID fields; the database refuses non-canonical UUIDs |
+| P10-F2 | A card number split by line breaks or tabs passed the proposal check | **Fixed:** keys and string values are checked as real text (`private.jsonb_has_card_text`) |
+| P10-F3 | Reject was allowed more widely than approve (a veto on the workflow) | **Fixed:** reject only for the creator, owner/manager or an eligible approver; the API returns `can_reject` and the UI follows it |
+| P10-Ia/Ib/Ic | Undetected card formats (documented under P10-L3); two helpers executable by clients; approver could post different text under their reserved key | **Ib fixed** (revoked); **Ic** tightened, completed in P10-R2 |
+| P10-R1 | Regression from F2: card numbers stored as JSON numbers were accepted again | **Fix in progress** (migration `20261220000005`) |
+| P10-R2 | Reserved-key matching only compared fields the proposal carried; `note` was not compared | **Fix in progress** (migration `20261220000005`) |
+| P10-I-1 | Upper-case UUIDs nested or in other forms were not refused at creation (execution still refused them) | **Fix in progress** (migration `20261220000005`) |
 
 ## Open items
 - **Before the first hosted deploy:**
