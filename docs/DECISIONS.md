@@ -1,0 +1,96 @@
+# Architecture Decision Records
+
+Each record lists its status, context, decision, and consequences. "Proposed" decisions are confirmed after the agent interviews and the project owner's authorization.
+
+---
+
+## ADR-001 — Move the runtime to Netlify + Supabase; keep the Python prototype as reference
+
+- **Status:** Accepted (required by the assignment). Details to be confirmed in the Software Architect interview.
+- **Date:** 2026-12-14
+- **Context:** The prototype uses FastAPI, Redis, and self-managed PostgreSQL, which need persistent servers. The assignment requires Netlify deployment without additional paid servers, plus Supabase Auth and PostgreSQL. Netlify Functions are short-lived serverless functions (see `docs/research/netlify.md`). They cannot host a persistent FastAPI process or Redis.
+- **Decision:**
+  - The backend is rewritten as **TypeScript Netlify Functions** (`netlify/functions/`).
+  - Data lives in **Supabase PostgreSQL** with RLS based on `auth.uid()`.
+  - Auth uses **Supabase Auth**.
+  - Rate limiting and caching use Postgres tables, not Redis.
+  - The Python backend is kept unchanged in `backend/` as a reference implementation. Its domain logic (schema, constraints, RBAC, metrics, seed) is ported, not discarded.
+- **Consequences:** The Python tests stop guarding production code. Their scenarios are re-implemented as SQL/RLS tests and Playwright tests. Redis-based rate limiting is replaced by a Postgres fixed-window counter.
+
+## ADR-002 — Frontend framework: Vite + React SPA (proposed)
+
+- **Status:** Proposed — to be confirmed with Rowan (software-architect) during the interview stage.
+- **Context:** The prototype frontend is Next.js 16 (App Router). Netlify supports Next.js through its adapter, but SSR routes run as functions. That consumes function invocations on the Free plan and complicates the service worker and offline shell. The assignment's preferred stack is "Vite or an existing Netlify-compatible frontend framework". The required repository layout puts `src/`, `public/manifest.webmanifest`, `package.json`, and `netlify/functions/` at the root.
+- **Options:**
+  - (A) Keep Next.js on Netlify.
+  - (B) Port to a Vite + React + React Router SPA at the repository root.
+- **Recommendation:** **(B).** Reasons:
+  - Static hosting plus Functions maps directly to the Free plan.
+  - It is simpler to build an offline-capable PWA shell.
+  - It matches the required layout.
+  - Most prototype components are plain React client components (UI kit, charts, agent cards, layout) and port with minimal change. Next-specific pieces (`next/link`, `next/font`, `proxy.ts`, the server-rendered landing page) are small.
+- **Consequences:** `frontend/` stays as reference until the port is complete. Route paths change: `/app/*` becomes `/dashboard`, `/hotel-agents`, and so on. The development console is at `/agents`.
+
+## ADR-003 — Two separate AI agent systems
+
+- **Status:** Accepted.
+- **Decision:**
+  - **Team A (Software Development Agents)** are Claude Code project subagents in `.claude/agents/` with knowledge in `knowledge/<agent-id>/`. They are reachable in the deployed app only through the super-admin **Development Agent Console** (`/agents`).
+  - **Team B (Hotel Operations Agents)** are runtime agents defined in `src/agents/hotel-operations/` with knowledge in `knowledge/hotel-operations/<agent-id>/`. They are available to hotel staff through `/hotel-agents`, according to RBAC.
+- **Constraints:**
+  - Hotel agents never receive GitHub or code tools.
+  - Development agents never receive guest-record tools. Their repository context excludes seed data and the database.
+  - Configuration tables are separate: `hotel_agent_*` vs `development_agent_*`.
+
+## ADR-004 — The development agent registry is generated from `.claude/agents/`
+
+- **Status:** Accepted.
+- **Decision:** A build step (`scripts/build-agent-registry.mjs`, Phase 6) parses every `.claude/agents/*.md` file. It validates the frontmatter and emits `src/generated/dev-agent-registry.json`, which contains id, name, model, skills, description, and a hash of the body. The console and Netlify Functions read only this generated registry, which keeps them consistent with the files. CI fails if the registry is stale.
+
+## ADR-005 — Model alias mapping
+
+- **Status:** Accepted.
+- **Decision:** Claude Code aliases in agent frontmatter map to Claude API model IDs in one server-side config:
+  - `opus` → `claude-opus-5-5`
+  - `sonnet` → `claude-sonnet-5-5`
+  - `haiku` → `claude-haiku-5-5`
+
+  Source: `docs/research/claude-api.md`, verified 2026-12-14. Changing a model is a one-line change, recorded in `docs/agent-brains.md`.
+
+## ADR-006 — Live code changes are limited to an allow-list
+
+- **Status:** Accepted (required by the assignment).
+- **Decision:**
+  - Development agents may propose changes only to paths matching a server-side allow-list: low-risk presentation components, public content pages, docs, and `public/content/`.
+  - The allow-list file itself, auth/authorization code, `netlify/functions/**`, `supabase/**`, `.github/**`, `netlify.toml`, `package*.json`, env files, and `.claude/**` are denied.
+  - Each approval binds to the SHA-256 of the proposal, the base commit SHA, and a 24-hour expiry.
+  - Commits use the Git Data API with `force: false` (see `docs/research/github-rest-api.md`).
+
+## ADR-007 — Weather provider: Open-Meteo
+
+- **Status:** Accepted.
+- **Decision:**
+  - Weather data comes from the Open-Meteo Forecast API.
+  - It is fetched only server-side, inside a Netlify Function.
+  - Results are cached in Postgres per rounded coordinate pair and unit set.
+  - Requests have a timeout, and the UI shows a graceful "weather unavailable" state.
+  - Attribution is shown in the widget.
+
+  Free usage is for the non-commercial academic demonstration; the commercial terms are in `docs/research/open-meteo.md`. Frankfurter and Nager.Date are listed as optional future integrations and are not dependencies.
+
+## ADR-008 — Branch strategy
+
+- **Status:** Accepted for now; revisit before Phase 9.
+- **Decision:**
+  - Development happens on `claude/wizardly-newton-irlke2`, and nothing is merged into `main` without the owner's authorization.
+  - The Development Agent Console commits approved changes to the branch configured by `GITHUB_BRANCH`, which defaults to `main` for the demo, so Netlify redeploys.
+  - If branch protection or rulesets on `main` require pull requests, the conflict is documented and the owner decides; protections are never bypassed.
+
+## ADR-009 — Network access for research and the weather API
+
+- **Status:** Accepted.
+- **Decision:** The cloud development environment's network allowlist was extended, with the owner's approval through the environment prompt, to these hosts:
+  - Open-Meteo API hosts
+  - official documentation sites: Netlify, Supabase, GitHub Docs, MDN, Playwright, OWASP, and the Vibe Coding API directory
+
+  No other hosts were added.

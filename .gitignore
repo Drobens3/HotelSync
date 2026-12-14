@@ -28,3 +28,6 @@ blob-report/
 .DS_Store
 .idea/
 .vscode/
+
+# Local service dumps
+dump.rdb
