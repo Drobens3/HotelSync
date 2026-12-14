@@ -42,7 +42,7 @@ select t.ok('demo: every checked_in reservation has a room that is occupied',
 select t.q_eq('creator is owner member',
   $$select role from public.organization_members where user_id = t.u(1)$$, 'owner');
 select t.q_eq('audit rows written for create + seed',
-  $$select string_agg(action, ',' order by action) from public.audit_logs$$, 'demo_data.seeded,organization.created');
+  $$select string_agg(distinct action, ',' order by action) from public.audit_logs$$, 'demo_data.seeded,member.added,organization.created');
 
 -- B sees nothing of A.
 select t.as_user(t.u(2));

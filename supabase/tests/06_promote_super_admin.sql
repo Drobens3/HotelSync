@@ -25,9 +25,13 @@ select t.q_eq('audit row written without organization',
 
 select t.throws('second super_admin refused', :'s_second', '%different super_admin already exists%');
 select t.q_eq('still exactly one super_admin', $$select count(*)::text from public.profiles where platform_role = 'super_admin'$$, '1');
+-- Scoped to the account created in this test, so audit rows left in the database by other suites cannot interfere.
+select count(*) as audit_before from public.audit_logs where action = 'platform.super_admin_promoted' \gset
 select t.run(:'s_owner');  -- re-running for the same account is a no-op (must not raise)
-select t.q_eq('no duplicate audit row on re-run',
-  $$select count(*)::text from public.audit_logs where action = 'platform.super_admin_promoted'$$, '1');
+select t.q_eq('no duplicate audit row on re-run (global count unchanged)',
+  format($$select (count(*) - %s)::text from public.audit_logs where action = 'platform.super_admin_promoted'$$, :'audit_before'), '0');
+select t.q_eq('exactly one audit row for this account',
+  $$select count(*)::text from public.audit_logs where action = 'platform.super_admin_promoted' and entity_id = t.u(1)$$, '1');
 
 -- A signed-in user still cannot do it themselves, even for their own row.
 select t.as_user(t.u(2));
