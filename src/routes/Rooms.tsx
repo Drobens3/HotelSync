@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Alert, Button, Card, Loading, PageHeader, SelectField, TextField } from "../components/ui";
+import { RoomStatusControl } from "../components/RoomStatusControl";
+import { allowedRoomTransitions } from "../lib/roles";
 import { useAuth } from "../lib/auth";
 import { fetchRooms } from "../lib/data";
 import { roomStatusLabel } from "../lib/format";
@@ -16,7 +18,10 @@ export function filterRooms(rooms: RoomRow[], status: string, query: string): Ro
 }
 
 export default function RoomsPage() {
-  const { selectedProperty } = useAuth();
+  const { selectedProperty, selectedOrg } = useAuth();
+  const role = selectedOrg?.role;
+  const [editing, setEditing] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const propertyId = selectedProperty?.id;
   const [rooms, setRooms] = useState<RoomRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +42,7 @@ export default function RoomsPage() {
     };
   }, [propertyId, attempt]);
 
+  const canChange = role === "owner" || role === "manager" || role === "front_desk" || role === "housekeeping";
   const shown = useMemo(() => (rooms ? filterRooms(rooms, status, query) : []), [rooms, status, query]);
 
   if (!selectedProperty) {
@@ -50,7 +56,12 @@ export default function RoomsPage() {
 
   return (
     <>
-      <PageHeader title="Rooms" subtitle={`${selectedProperty.name} · read-only`} />
+      <PageHeader title="Rooms" subtitle={selectedProperty.name} />
+      {notice && (
+        <div className="mb-4">
+          <Alert tone="success">{notice}</Alert>
+        </div>
+      )}
       {error ? (
         <div className="space-y-3">
           <Alert>{error}</Alert>
@@ -92,16 +103,46 @@ export default function RoomsPage() {
                     <th scope="col" className="px-4 py-3 font-semibold">Floor</th>
                     <th scope="col" className="px-4 py-3 font-semibold">Type</th>
                     <th scope="col" className="px-4 py-3 font-semibold">Status</th>
+                    {canChange && <th scope="col" className="px-4 py-3 font-semibold">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {shown.map((r) => (
-                    <tr key={r.id} data-testid="room-row" className="border-b border-line last:border-0">
-                      <th scope="row" className="px-4 py-3 font-semibold">{r.number}</th>
-                      <td className="px-4 py-3">{r.floor ?? "—"}</td>
-                      <td className="px-4 py-3">{r.type_name ?? "—"}</td>
-                      <td className="px-4 py-3" data-testid="room-status">{roomStatusLabel(r.status)}</td>
-                    </tr>
+                    <Fragment key={r.id}>
+                      <tr data-testid="room-row" className="border-b border-line last:border-0">
+                        <th scope="row" className="px-4 py-3 font-semibold">{r.number}</th>
+                        <td className="px-4 py-3">{r.floor ?? "—"}</td>
+                        <td className="px-4 py-3">{r.type_name ?? "—"}</td>
+                        <td className="px-4 py-3" data-testid="room-status">{roomStatusLabel(r.status)}</td>
+                        {canChange && (
+                          <td className="px-4 py-3">
+                            {allowedRoomTransitions(role, r.status).length > 0 ? (
+                              <Button variant="secondary" aria-expanded={editing === r.id} onClick={() => setEditing(editing === r.id ? null : r.id)}>
+                                Change status<span className="sr-only"> of room {r.number}</span>
+                              </Button>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                      {canChange && editing === r.id && (
+                        <tr className="border-b border-line bg-surface-2">
+                          <td colSpan={5} className="px-4 py-3">
+                            <RoomStatusControl
+                              room={r}
+                              role={role}
+                              onClose={() => setEditing(null)}
+                              onChanged={(m) => {
+                                setNotice(m);
+                                setEditing(null);
+                                setAttempt((a) => a + 1);
+                              }}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

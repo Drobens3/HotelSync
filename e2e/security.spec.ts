@@ -68,7 +68,9 @@ test.describe("tenant isolation over HTTP (PostgREST + RPC with B's JWT)", () =>
 
   test("B cannot write into A's tenant (update affects 0 rows, insert rejected)", async () => {
     const upd = await rest(B.token, "PATCH", `rooms?property_id=eq.${A.propertyId}`, { status: "dirty" }, { Prefer: "return=representation" });
-    expect(upd.json).toEqual([]);
+    // Phase 4 removed client UPDATE on rooms entirely (writes go through RPCs): 42501 is stronger than "0 rows".
+    if (upd.status >= 400) expect((upd.json as { code: string }).code).toBe("42501");
+    else expect(upd.json).toEqual([]);
     const ins = await rest(B.token, "POST", "guests", { property_id: A.propertyId, organization_id: A.orgId, first_name: "Mallory", last_name: "Intruder" });
     expect(ins.status).toBeGreaterThanOrEqual(400);
     const del = await rest(B.token, "DELETE", `rooms?property_id=eq.${A.propertyId}`, undefined, { Prefer: "return=representation" });

@@ -37,3 +37,12 @@ test("axe WCAG 2.x A/AA: /dashboard and /rooms (signed in, demo data)", async ({
   await scan("/dashboard", () => expect(page.getByTestId("kpi-occupancy")).toBeVisible(), ti);
   await scan("/rooms", () => expect(page.getByTestId("room-count")).toBeVisible(), ti);
 });
+
+test("axe WCAG 2.x A/AA: operations screens (front desk, reservations, new reservation, housekeeping, guests)", async ({}, ti) => {
+  // reuses the signed-in session of the previous test (same context)
+  await scan("/front-desk", () => expect(page.getByTestId("fd-arrivals")).toBeVisible(), ti);
+  await scan("/reservations", () => expect(page.getByTestId("reservation-count")).toBeVisible(), ti);
+  await scan("/reservations/new", () => expect(page.getByRole("button", { name: "Search availability" })).toBeVisible(), ti);
+  await scan("/housekeeping", () => expect(page.getByTestId("hk-room").first()).toBeVisible(), ti);
+  await scan("/guests", () => expect(page.getByTestId("guest-row").first()).toBeVisible(), ti);
+});

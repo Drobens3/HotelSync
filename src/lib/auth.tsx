@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { clearPwaCaches } from "../pwa/register";
 import { fetchMemberships, fetchProfile, fetchProperties } from "./data";
 import type { Membership, Profile, Property } from "./types";
 
@@ -132,6 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refresh,
       signOut: async () => {
         await supabase.auth.signOut();
+        await clearPwaCaches().catch(() => undefined); // never leave authenticated pages in the SW cache
       },
     };
   }, [initialized, session, account, loadError, sel, userId, refresh]);

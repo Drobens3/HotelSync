@@ -22,7 +22,7 @@ test("mobile layout: bottom tab bar, no sidebar, >=44x44 tap targets, no horizon
     expect(box.y + box.height).toBeGreaterThan(vh - 2); // pinned to the bottom
 
     const links = tabBar.getByRole("link");
-    expect(await links.count()).toBe(3); // Dashboard, Rooms, Settings
+    expect(await links.count()).toBeGreaterThanOrEqual(7); // owner: Dashboard, Front Desk, Reservations, Guests, Housekeeping, Rooms, Settings (+ Hotel Agents once built); bar scrolls sideways
     for (const link of await links.all()) {
       const b = (await link.boundingBox())!;
       const name = await link.innerText();

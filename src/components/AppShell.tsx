@@ -1,8 +1,13 @@
 import { NavLink, Outlet } from "react-router-dom";
 import clsx from "clsx";
-import { LayoutDashboard, BedDouble, Settings, ShieldCheck, LogOut, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, BedDouble, Settings, ShieldCheck, LogOut, ConciergeBell, CalendarDays, Users, SprayCan, Bot, Terminal, type LucideIcon } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { Brand } from "./ui";
+import { OfflineBanner } from "./OfflineBanner";
+import { UpdateToast } from "./UpdateToast";
+import { canReadGuestData } from "../lib/roles";
+import { hotelAgentsLoader } from "../lib/optionalRoutes";
+import type { MemberRole } from "../lib/types";
 
 interface NavItem {
   to: string;
@@ -10,14 +15,23 @@ interface NavItem {
   icon: LucideIcon;
 }
 
-/** Only features that work are listed (docs/ARCHITECTURE.md section 7). */
-export function navItems(isSuperAdmin: boolean): NavItem[] {
-  const items: NavItem[] = [
-    { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { to: "/rooms", label: "Rooms", icon: BedDouble },
-    { to: "/settings", label: "Settings", icon: Settings },
-  ];
-  if (isSuperAdmin) items.push({ to: "/admin", label: "Admin", icon: ShieldCheck });
+/**
+ * Navigation by role. Only built features are listed (docs/ARCHITECTURE.md section 7).
+ * Guest-data screens (front desk, reservations, guests) are hidden from roles without PII access (ADR-014).
+ */
+export function navItems(isSuperAdmin: boolean, role?: MemberRole | null, hotelAgentsAvailable: boolean = Boolean(hotelAgentsLoader)): NavItem[] {
+  const items: NavItem[] = [{ to: "/dashboard", label: "Dashboard", icon: LayoutDashboard }];
+  if (canReadGuestData(role)) {
+    items.push(
+      { to: "/front-desk", label: "Front Desk", icon: ConciergeBell },
+      { to: "/reservations", label: "Reservations", icon: CalendarDays },
+      { to: "/guests", label: "Guests", icon: Users },
+    );
+  }
+  items.push({ to: "/housekeeping", label: "Housekeeping", icon: SprayCan }, { to: "/rooms", label: "Rooms", icon: BedDouble });
+  if (hotelAgentsAvailable) items.push({ to: "/hotel-agents", label: "Hotel Agents", icon: Bot });
+  items.push({ to: "/settings", label: "Settings", icon: Settings });
+  if (isSuperAdmin) items.push({ to: "/admin", label: "Admin", icon: ShieldCheck }, { to: "/agents", label: "Dev Agents", icon: Terminal });
   return items;
 }
 
@@ -79,8 +93,8 @@ function SignOut({ className }: { className?: string }) {
 }
 
 export function AppShell() {
-  const { isSuperAdmin, profile, user } = useAuth();
-  const items = navItems(isSuperAdmin);
+  const { isSuperAdmin, profile, user, selectedOrg } = useAuth();
+  const items = navItems(isSuperAdmin, selectedOrg?.role);
   const linkCls = ({ isActive }: { isActive: boolean }) =>
     clsx(
       "flex min-h-11 items-center gap-3 rounded-xl px-3 text-base font-medium no-underline",
@@ -108,6 +122,7 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-col">
         {/* Mobile top bar: navigation layer, glass */}
+        <OfflineBanner />
         <header className="glass sticky top-0 z-10 flex items-center justify-between gap-3 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden">
           <Brand />
           <SignOut />
@@ -120,14 +135,15 @@ export function AppShell() {
         </main>
       </div>
 
-      {/* Mobile bottom tab bar: navigation layer, glass */}
-      <nav aria-label="Main" className="glass fixed inset-x-0 bottom-0 z-10 grid border-t pb-[env(safe-area-inset-bottom)] lg:hidden" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+      <UpdateToast />
+      {/* Mobile bottom tab bar: navigation layer, glass; scrolls sideways when there are many items */}
+      <nav aria-label="Main" className="glass fixed inset-x-0 bottom-0 z-10 flex overflow-x-auto border-t pb-[env(safe-area-inset-bottom)] lg:hidden">
         {items.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
             className={({ isActive }) =>
-              clsx("flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium no-underline", isActive ? "text-brand-soft-fg" : "text-muted")
+              clsx("flex min-h-14 min-w-[4.75rem] flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs font-medium no-underline", isActive ? "text-brand-soft-fg" : "text-muted")
             }
           >
             <Icon className="size-6" aria-hidden="true" />

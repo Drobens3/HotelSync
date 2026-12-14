@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { dashboardFixture, property } from "../test/fixtures";
 import { parseDashboard } from "../lib/data";
@@ -8,6 +9,8 @@ import { parseDashboard } from "../lib/data";
 vi.mock("../lib/supabase", () => ({ supabase: {}, isConfigured: true }));
 const fetchDashboard = vi.fn();
 vi.mock("../lib/data", async (orig) => ({ ...(await orig<typeof import("../lib/data")>()), fetchDashboard: (...a: unknown[]) => fetchDashboard(...a) }));
+// MOCKED: the weather card makes its own (network) request and has its own tests.
+vi.mock("../components/WeatherCard", () => ({ default: () => <div data-testid="weather-mock" /> }));
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ selectedProperty: property }) }));
 
 import DashboardPage, { DashboardView } from "./Dashboard";
@@ -44,21 +47,21 @@ describe("DashboardPage states", () => {
   beforeEach(() => fetchDashboard.mockReset());
   it("loading then data", async () => {
     fetchDashboard.mockResolvedValue(dashboardFixture);
-    render(<DashboardPage />);
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     expect(screen.getByText("Loading dashboard…")).toBeInTheDocument();
     expect(await screen.findByTestId("kpi-occupancy")).toBeInTheDocument();
     expect(fetchDashboard).toHaveBeenCalledWith("p-1", expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
   });
   it("error state with retry", async () => {
     fetchDashboard.mockRejectedValueOnce(new Error("boom internal")).mockResolvedValue(dashboardFixture);
-    render(<DashboardPage />);
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     expect(await screen.findByRole("alert")).toHaveTextContent("We could not load the dashboard.");
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByTestId("kpi-adr")).toBeInTheDocument();
   });
   it("empty state when the property has no rooms", async () => {
     fetchDashboard.mockResolvedValue({ ...dashboardFixture, rooms: { ...dashboardFixture.rooms, total: 0 } });
-    render(<DashboardPage />);
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     expect(await screen.findByText("This property has no rooms yet.")).toBeInTheDocument();
   });
 });

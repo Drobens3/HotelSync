@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Alert, Button, Card, Loading, PageHeader } from "../components/ui";
+import { Alert, Button, Card, LinkButton, Loading, PageHeader } from "../components/ui";
+import WeatherCard from "../components/WeatherCard";
+import { canOperateFrontDesk, canReadGuestData } from "../lib/roles";
 import { useAuth } from "../lib/auth";
 import { fetchDashboard } from "../lib/data";
 import { formatDateOnly, isValidDateString, todayInTimeZone } from "../lib/dates";
@@ -61,7 +63,8 @@ export function DashboardView({ data }: { data: Dashboard }) {
 }
 
 export default function DashboardPage() {
-  const { selectedProperty } = useAuth();
+  const { selectedProperty, selectedOrg } = useAuth();
+  const role = selectedOrg?.role;
   const tz = selectedProperty?.timezone ?? "UTC";
   const [date, setDate] = useState(() => todayInTimeZone(tz));
   const [state, setState] = useState<{ status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: Dashboard }>({ status: "loading" });
@@ -113,6 +116,20 @@ export default function DashboardPage() {
           />
         </label>
       </PageHeader>
+      <nav aria-label="Quick links" className="mb-6 flex flex-wrap gap-3">
+        {canReadGuestData(role) && <LinkButton to="/front-desk">Front desk</LinkButton>}
+        {canOperateFrontDesk(role) && (
+          <LinkButton to="/reservations/new" variant="secondary">
+            New reservation
+          </LinkButton>
+        )}
+        <LinkButton to="/housekeeping" variant="secondary">
+          Housekeeping
+        </LinkButton>
+      </nav>
+      <div className="mb-6">
+        <WeatherCard propertyId={selectedProperty.id} />
+      </div>
       {!isValidDateString(date) ? (
         <Alert tone="warn">Choose a valid business date.</Alert>
       ) : state.status === "loading" ? (

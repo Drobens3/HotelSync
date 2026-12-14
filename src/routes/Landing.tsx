@@ -7,7 +7,7 @@ const features = [
   { icon: LayoutDashboard, title: "Live dashboard", text: "Occupancy, arrivals, departures, ADR and RevPAR for your property, calculated by the database." },
   { icon: BedDouble, title: "Rooms at a glance", text: "Every room with its floor, type and status, searchable and filterable." },
   { icon: ShieldCheck, title: "Private by design", text: "Each hotel company is its own tenant, enforced in the database, not just the screen." },
-  { icon: CalendarCheck, title: "Built to grow", text: "Reservations, front desk and housekeeping workflows are on the roadmap." },
+  { icon: CalendarCheck, title: "Built to grow", text: "Reservations, front desk, folios and housekeeping run on server-side workflows shared by staff and AI agents." },
 ];
 
 export default function Landing() {
@@ -56,7 +56,11 @@ export default function Landing() {
           ))}
         </ul>
       </main>
-      <footer className="border-t border-line py-6 text-sm text-muted">HotelSync Grand Hotel is a fictional demo property.</footer>
+      <footer className="flex flex-wrap items-center gap-x-6 border-t border-line py-4 text-sm text-muted">
+        <Link to="/how-it-works" className="inline-flex min-h-11 items-center">How it works</Link>
+        <Link to="/resources" className="inline-flex min-h-11 items-center">Resources</Link>
+        <span>HotelSync Grand Hotel is a fictional demo property.</span>
+      </footer>
     </div>
   );
 }
