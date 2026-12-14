@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import clsx from "clsx";
 import { Bot, ExternalLink, GitCommitHorizontal, RefreshCw, Send, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Alert, Button, Card, Loading, PageHeader, TextField } from "../components/ui";
+import { safeHttpsUrl } from "../lib/safeUrl";
 import {
   ApiError,
   devConsoleApi,
@@ -514,8 +515,8 @@ function ProposalPanel({ id, config, onChanged }: { id: string; config: ConsoleC
           <p className="flex flex-wrap items-center gap-2">
             <GitCommitHorizontal className="size-5" aria-hidden="true" />
             Committed{" "}
-            {p.commit_url ? (
-              <a href={p.commit_url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 font-mono text-link underline">
+            {safeHttpsUrl(p.commit_url) ? (
+              <a href={safeHttpsUrl(p.commit_url)} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 font-mono text-link underline">
                 {short(p.commit_sha)}
                 <ExternalLink className="size-4" aria-hidden="true" />
                 <span className="sr-only">(opens GitHub in a new tab)</span>
@@ -535,8 +536,8 @@ function ProposalPanel({ id, config, onChanged }: { id: string; config: ConsoleC
             </span>
           </div>
           {deploy && <p className="text-sm text-muted">{deploy.message}</p>}
-          {deploy?.deploy_url && (
-            <a href={deploy.deploy_url} target="_blank" rel="noreferrer noopener" className="text-sm text-link underline">
+          {safeHttpsUrl(deploy?.deploy_url) && (
+            <a href={safeHttpsUrl(deploy?.deploy_url)} target="_blank" rel="noreferrer noopener" className="text-sm text-link underline">
               Open deploy
             </a>
           )}

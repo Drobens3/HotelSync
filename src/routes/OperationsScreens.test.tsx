@@ -162,6 +162,7 @@ describe("Inventory", () => {
     const reason = screen.getByLabelText("Reason") as HTMLSelectElement;
     expect([...reason.options].map((o) => o.value)).toEqual(["usage"]);
     expect(screen.queryByLabelText(/Unit cost/)).toBeNull();
+    expect(document.body.textContent ?? "").not.toMatch(/unit cost|cost in/i);
   });
 
   it("validates a new item (par at least reorder, SKU shape) before calling the database", async () => {

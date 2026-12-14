@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../lib/auth";
 import { hotelAgentsApi, HotelAgentsError, type HotelAgent, type HotelAgentList, type HotelProposal } from "../lib/hotelAgents";
 import { Alert, Button, Card, Loading, PageHeader } from "../components/ui";
+import { ProposalArgs } from "../components/ProposalArgs";
 
 /**
  * Hotel operations agents (Team B). Claude runs server-side only. Read tools run directly;
@@ -23,7 +24,7 @@ function errText(e: unknown) {
   return "Something went wrong. Try again.";
 }
 
-function ProposalCard({ p, onDone }: { p: HotelProposal; onDone: () => void }) {
+function ProposalCard({ p, onDone, orgId, propertyId, role, me }: { p: HotelProposal; onDone: () => void; orgId: string; propertyId: string; role: string | null | undefined; me: string | null }) {
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const act = async (kind: "approve" | "reject") => {
@@ -43,13 +44,13 @@ function ProposalCard({ p, onDone }: { p: HotelProposal; onDone: () => void }) {
   return (
     <li className="rounded-xl border border-line p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold">{p.summary}</p>
+        <p className="font-semibold"><span className="sr-only">Summary: </span>{p.summary}</p>
         <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium">{p.status}</span>
       </div>
       <p className="mt-1 text-sm text-muted">
         Tool <code>{p.tool}</code> · proposed by {p.agent_id} · hash <code>{p.args_sha256.slice(0, 12)}…</code>
       </p>
-      <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-surface-2 p-2 text-xs">{JSON.stringify(p.args, null, 2)}</pre>
+      <ProposalArgs args={p.args} orgId={orgId} propertyId={propertyId} role={role} me={me} />
       {error && <Alert className="mt-2">{error}</Alert>}
       {pending && p.can_approve && (
         <div className="mt-3 flex gap-2">
@@ -67,7 +68,7 @@ function ProposalCard({ p, onDone }: { p: HotelProposal; onDone: () => void }) {
 }
 
 export default function HotelAgents() {
-  const { selectedOrg, selectedProperty } = useAuth();
+  const { selectedOrg, selectedProperty, user } = useAuth();
   const orgId = selectedOrg?.organization_id;
   const [list, setList] = useState<HotelAgentList | null>(null);
   const [proposals, setProposals] = useState<HotelProposal[]>([]);
@@ -243,7 +244,7 @@ export default function HotelAgents() {
         ) : (
           <ul className="space-y-3">
             {proposals.map((p) => (
-              <ProposalCard key={p.id} p={p} onDone={() => void refreshProposals()} />
+              <ProposalCard key={p.id} p={p} onDone={() => void refreshProposals()} orgId={selectedOrg.organization_id} propertyId={selectedProperty.id} role={selectedOrg.role} me={user?.id ?? null} />
             ))}
           </ul>
         )}

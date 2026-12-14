@@ -69,7 +69,6 @@ function Row({ r }: { r: ArgRow }) {
       <dd className="min-w-0 break-words whitespace-pre-wrap">
         {r.value}
         {r.kind === "free_text" && <span className="ml-1 text-xs text-muted">(entered by staff — not verified)</span>}
-        {r.kind === "unresolved" && <span className="ml-1 text-xs text-muted">[unresolved]</span>}
       </dd>
     </>
   );

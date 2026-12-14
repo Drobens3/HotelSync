@@ -54,6 +54,20 @@ describe("HotelAgents", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   });
 
+  it("renders agent replies and proposal summaries as inert plain text", async () => {
+    const evil = "<img src=x onerror=alert(1)> [click](javascript:alert(1))";
+    api.chat.mockResolvedValue({ conversation_id: "c1", agent_id: "front-desk", reply: evil, proposals: [], tool_calls: [], stop_reason: "end_turn", budget_stopped: false });
+    api.proposals.mockResolvedValue({ proposals: [proposal({ summary: evil, args: { title: evil } })] });
+    const { container } = render(<HotelAgents />);
+    await userEvent.click(await screen.findByRole("button", { name: /Riley/ }));
+    await userEvent.type(screen.getByLabelText("Your request"), "hi");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect((await screen.findAllByText(evil, { exact: false })).length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.querySelector("[onerror]")).toBeNull();
+  });
+
   it("hides approve buttons when the role cannot approve", async () => {
     api.proposals.mockResolvedValue({ proposals: [proposal({ can_approve: false })] });
     render(<HotelAgents />);
