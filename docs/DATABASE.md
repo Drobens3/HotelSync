@@ -1,7 +1,7 @@
-# HotelSync database (Phase 3)
+# HotelSync database (Phase 3 + Phase 4)
 
 Owner: Ellis (database-engineer). Contract: `docs/ARCHITECTURE.md` sections 3-5; ADR-010, ADR-011, ADR-012.
-Engine: Supabase local stack, PostgreSQL 17. Migrations: `supabase/migrations/2026121400000N_*.sql`.
+Engine: Supabase local stack, PostgreSQL 17. Migrations: `supabase/migrations/2026121400000N_*.sql` (Phase 3) and `supabase/migrations/2026121500000N_*.sql` (Phase 4: PII lockdown, folios, housekeeping, workflow RPCs, AI usage, demo operations).
 
 ## Conventions
 UUID keys (`gen_random_uuid()`), `timestamptz` (UTC), stay dates are `date` in the property timezone, money is `bigint` minor units plus `char(3)` currency. No client can DELETE anything; clients never get table-wide UPDATE (column-level grants only).
@@ -22,6 +22,11 @@ erDiagram
   ROOM_TYPES ||--o{ RESERVATIONS : requested
   ROOMS |o--o{ RESERVATIONS : assigned
   ORGANIZATIONS |o--o{ AUDIT_LOGS : "org events (null = platform)"
+  RESERVATIONS ||--o| FOLIOS : "opened at check-in"
+  FOLIOS ||--o{ FOLIO_ENTRIES : "append-only ledger"
+  RESERVATIONS ||--o{ RESERVATION_HISTORY : logs
+  ROOMS ||--o{ HOUSEKEEPING_TASKS : needs
+  ORGANIZATIONS |o--o{ AI_USAGE : "hotel agents (null = dev agents)"
 ```
 
 ## Tables
@@ -35,6 +40,11 @@ erDiagram
 | `rooms` | `unique(property_id, number)`, status available/occupied/dirty/clean/inspected/out_of_order/out_of_service. |
 | `guests` | PII (demo = fictional, example.com), `is_demo`. |
 | `reservations` | statuses pending/confirmed/checked_in/checked_out/cancelled/no_show; `check_out > check_in`; money >= 0; `checked_in` requires a room; `unique(property_id, confirmation_code)`; exclusion constraint `reservations_no_room_overlap` (`room_id =`, `daterange(check_in, check_out, '[)') &&`, only pending/confirmed/checked_in and room assigned). `total_minor` and `currency` are not client-updatable (column grant removed); trigger `reservations_force_currency` rejects any insert/update whose currency differs from the property's. Status-transition trigger allows only pending->confirmed/cancelled/no_show, confirmed->checked_in/cancelled/no_show, checked_in->checked_out. |
+| `folios` | One per reservation (`unique(reservation_id)`), opened by `check_in`, closed by `check_out`. `status` open/closed, `currency` = property currency. Clients: SELECT only. |
+| `folio_entries` | Append-only ledger (UPDATE/DELETE/TRUNCATE raise `folio_entries is append-only`; clients have no write privilege). `amount_minor` is a signed bigint, `balance = sum(amount_minor)`, positive = guest owes: charge > 0, payment < 0, refund > 0, adjustment +/-. `entry_type` charge/payment/adjustment/refund, `category`, `description`, payment `method` (cash/card_external/bank_transfer/other), `reference`, `reason`, `idempotency_key` (unique per property), `posted_by`, `seq` (posting order). CHECK `folio_entries_no_card_number` rejects any run of 13+ digits in description/reference/reason. No card number, CVV or card data is stored anywhere. |
+| `reservation_history` | Append-only; one row per workflow step (created, room_assigned, checked_in, checked_out, cancelled, no_show) with from/to status, details and actor. |
+| `housekeeping_tasks` | room, `task_type` clean/inspect/turndown, `status` open/in_progress/done, `assigned_to`, `notes`, created/started/completed. At most one unfinished task per room and type. Contains no guest data. |
+| `ai_usage` | USD-micros ledger for AI budget checks: `agent_kind` hotel (organization required) or dev (organization null), `agent_id`, `model`, tokens, `cost_usd_micros`. Insert only by `private.record_ai_usage` (no client EXECUTE). |
 | `audit_logs` | append-only (update/delete/truncate trigger raises). `organization_id` null for platform events. `actor_id` has no FK so the log survives user deletion. |
 
 Tenant integrity: every child has composite FKs `(property_id, organization_id)` -> `properties(id, organization_id)`; room type, room and guest references are `(id, property_id)` composite FKs. A forged `organization_id` or a cross-property reference is rejected by the database, not only by RLS.
@@ -42,19 +52,27 @@ Tenant integrity: every child has composite FKs `(property_id, organization_id)`
 Indexes: every `organization_id`; `(property_id, check_in, check_out)`, `(property_id, status)`, room/guest/room_type FKs, `organization_members(user_id)`, `audit_logs(organization_id, created_at desc)`, GiST index from the exclusion constraint.
 
 ## RLS matrix
-All policies are `to authenticated`, helpers wrapped in `(select private.…)`. `anon` has no privilege on any table or function. S = select (any member), I = insert, U = update (column list in brackets), - = no access. Nobody has DELETE.
+All policies are `to authenticated`, helpers wrapped in `(select private.…)`. `anon` has no privilege on any table, view or function. S = select, I = insert, U = update (column list in brackets), - = no access. Nobody has DELETE. **PII roles** = owner, manager, front_desk, accountant (ADR-014); `private.can_read_guest_data(org)` implements this list.
 
-| Table | owner | manager | front_desk | housekeeping | accountant | viewer |
+| Table / view | owner | manager | front_desk | accountant | housekeeping | viewer |
 |---|---|---|---|---|---|---|
 | profiles (own row only) | S, U[display_name] | same | same | same | same | same |
 | organizations | S, U[name] | S, U[name] | S | S | S | S |
 | organization_members | S, I, U[role] | S, I/U non-owner roles | S | S | S | S |
-| properties | S, I[org,name,tz,currency,lat,lon,address,city,country], U[name,timezone,lat,lon,address,city,country] | same | S | S | S | S |
+| properties | S, I, U[name,timezone,lat,lon,address,city,country] | same | S | S | S | S |
 | room_types | S, I, U[name,base_rate_minor,max_occupancy] | same | S | S | S | S |
-| rooms | S, I, U[status] | S, I, U[status] | S, U[status] | S, U[status] | S | S |
-| guests | S, I, U[names,email,phone,vip,notes] | same | same | S | S | S |
-| reservations | S, I, U[guest,room_type,room,dates,status,adults,children,source] | same | same | S | S | S |
+| rooms | S, I | S, I | S | S | S | S |
+| **guests** | S, I, U[names,email,phone,vip,notes] | same | same | S | **-** | **-** |
+| **reservations** | S | S | S | S | **-** | **-** |
+| **room_stays** (view, no guest/money columns) | S | S | S | S | S | S |
+| folios, folio_entries, folio_summary (view), reservation_history | S | S | S | S | - | - |
+| housekeeping_tasks | S | S | S | S | S | S |
 | audit_logs | S | S | S | S | S | S |
+| ai_usage | S (org rows) | S (org rows) | S (org rows) | S (org rows) | S (org rows) | S (org rows); super_admin also S on `dev` rows |
+
+Writes: there is **no client INSERT/UPDATE on `reservations`, `rooms.status`, `folios`, `folio_entries`, `housekeeping_tasks`, `reservation_history`, `ai_usage`**. Everything goes through the RPCs below, so pricing, state transitions, folio postings, history and audit rows cannot be bypassed. (Phase 4 also removed the client UPDATE on reservations and rooms that Phase 3 had granted.)
+
+`public.room_stays` shows stays without guest identity to every member (columns: id, organization_id, property_id, room_type_id, room_id, check_in, check_out, status, adults, children). It is deliberately not `security_invoker` because the base table is RLS-restricted; it filters with `private.is_org_member` itself and uses `security_barrier`. The Supabase "security definer view" lint is expected for this view.
 
 Non-members see zero rows of any tenant table. `private.*` is not exposed through the Data API (`api.schemas` = public, graphql_public) and `anon`/PUBLIC hold no EXECUTE on any function in `public` or `private`.
 
@@ -62,14 +80,61 @@ Non-members see zero rows of any tenant table. `private.*` is not exposed throug
 | Function | Security | Behaviour |
 |---|---|---|
 | `public.create_organization(p_org_name, p_property_name, p_timezone, p_currency, p_with_demo_data default false) returns uuid` | invoker wrapper -> `private.create_organization_impl` (definer) | Requires `auth.uid()`. Trims and validates names (2-120 chars), timezone (must exist in `pg_timezone_names`), currency (upper-cased, 3 letters). At most 3 organizations per creator (per-user advisory lock). Creates org with unique slug (`<name>-<8 hex>`), owner membership, first property, audit rows. With `p_with_demo_data = true` the given org and property names are kept, but location (Miami Beach, 25.7907 / -80.1300), timezone `America/New_York` and currency `USD` are forced, because seeded rates and dates are USD / New York. |
-| `public.get_dashboard(p_property_id uuid, p_business_date date default null) returns jsonb` | invoker (RLS applies) | JSON as in ARCHITECTURE section 5. `null` date = today in the property timezone. Raises `property not found` (SQLSTATE P0002) if the property does not exist or is not visible. |
+| `public.get_dashboard(p_property_id uuid, p_business_date date default null) returns jsonb` | invoker wrapper -> `private.get_dashboard_impl` (definer, membership checked) | JSON as in ARCHITECTURE section 5. `null` date = today in the property timezone. Raises `property not found` (SQLSTATE P0002) if the property does not exist or is not visible. |
 
 Formula decisions where the contract left room: `occupancy.occupied` = rooms with status `occupied`; `percent` = `round(occupied*100/sellable, 1)` (0-100 scale, 0.0 if nothing sellable). `arrivals.expected` = `check_in = d` and status pending/confirmed/checked_in/checked_out (cancelled and no_show excluded); `arrivals.checked_in` = same date, status checked_in/checked_out. `departures.expected` = `check_out = d` and status checked_in/checked_out; `departures.checked_out` = status checked_out. `in_house`, revenue, ADR and RevPAR follow ARCHITECTURE section 5 exactly (integer division).
 
 Errors the SPA can show (message text): `authentication required` (28000), `organization name must be 2-120 characters`, `property name must be 2-120 characters`, `invalid timezone` (fixed text, no reflected input), `invalid currency (expected a 3-letter ISO 4217 code)` (all 22023), `You have reached the maximum of 3 organizations per user` (P0001), `property not found` (P0002).
 
 ### Demo data (`private.seed_demo_property`, no client EXECUTE)
-150 rooms on floors 1-10 (101-115 ... 1001-1015), 5 room types (STQ 129.00, STK 149.00, DLX 189.00, JRS 249.00, STE 349.00 USD), 40 fictional guests (`@example.com`, phones `+1-555-01xx`), 182 reservations relative to the property's current date: in-house, departing today, checked out today, arrivals today (some checked in), same-day turnover, cancelled, no-show, future confirmed, past history, and 12 unassigned. 3 rooms are out of order/service. Room status is consistent with reservations (96 occupied rooms = 96 checked-in reservations not yet past check-out). Deterministic apart from dates and ids.
+150 rooms on floors 1-10 (101-115 ... 1001-1015), 5 room types (STQ 129.00, STK 149.00, DLX 189.00, JRS 249.00, STE 349.00 USD), 40 fictional guests (`@example.com`, phones `+1-555-01xx`), 182 reservations relative to the property's current date: in-house, departing today, checked out today, arrivals today (some checked in), same-day turnover, cancelled, no-show, future confirmed, past history, and 12 unassigned. 3 rooms are out of order/service. Room status is consistent with reservations (96 occupied rooms = 96 checked-in reservations not yet past check-out). Phase 4 adds (in `private.seed_demo_operations`): a folio per in-house (open, 96) and departed (closed) stay with one room charge per night summing to the reservation total, minibar/parking charges on some in-house folios, payments (departed stays paid in full; in-house stays unpaid, deposit, partial or fully paid), and housekeeping tasks (a `clean` task per dirty room, some in progress; an `inspect` task per clean room). Deterministic apart from dates and ids.
+
+## RPC contract (Phase 4)
+Call with supabase-js `supabase.rpc(name, { p_... })` using the signed-in user's JWT (named parameters). All functions are `security invoker` wrappers in `public` over `security definer` implementations in `private` (ADR-011), require a signed-in user, are not executable by `anon`, and write `audit_logs` rows (reads excepted). Errors arrive as PostgREST errors; branch on the **message text** (fixed strings, no user input reflected) and the SQLSTATE `code`.
+
+Error classes: `28000` authentication required; `P0002` not found (a non-member gets the same message as a missing id, so ids cannot be probed); `42501` insufficient privileges (member with the wrong role); `22023` invalid input; `P0001` business rule violated. Roles: FO = owner, manager, front_desk. Money is integer minor units (USD cents) in the property currency. Dates are `YYYY-MM-DD` in the property timezone. "Business date" = today in the property timezone.
+
+### Availability and reservations
+| Function | Roles | Returns |
+|---|---|---|
+| `search_availability(p_property_id uuid, p_check_in date, p_check_out date)` | any member | rows `(room_type_id uuid, code text, name text, available int, nightly_rate_minor bigint, total_minor bigint)`, ordered by rate. `available` = min over the nights of (sellable rooms of the type - active reservations of the type); rooms currently out_of_order/out_of_service are not counted; never negative. `nightly_rate_minor` = `room_types.base_rate_minor`; `total_minor` = rate x nights. |
+| `create_reservation(p_property_id uuid, p_room_type_id uuid, p_check_in date, p_check_out date, p_adults int default 1, p_children int default 0, p_guest jsonb default null, p_guest_id uuid default null, p_room_id uuid default null, p_source text default 'direct')` | FO | `uuid` reservation id. Exactly one of `p_guest` (`{"first_name","last_name","email"?,"phone"?}`, creates a guest) or `p_guest_id` (existing guest of the property). Total is computed on the server as nights x base rate; status `confirmed`; code `HS-XXXXXXXX`. `p_source` in direct, phone, walk_in, booking_site, corporate, other. Takes a per-room-type advisory lock so concurrent bookings cannot oversell. |
+| `cancel_reservation(p_reservation_id uuid, p_reason text)` | FO | `void`. pending/confirmed only. Reason 3-200 chars. |
+| `assign_room(p_reservation_id uuid, p_room_id uuid)` | FO | `void`. pending/confirmed only; room must be of the reserved room type (no upgrades yet) and not out of service; the exclusion constraint rejects overlaps. |
+| `mark_no_show(p_reservation_id uuid)` | FO | `void`. pending/confirmed, business date >= check_in. |
+| `check_in(p_reservation_id uuid, p_room_id uuid default null, p_override boolean default false)` | FO; `p_override` owner/manager only | `uuid` folio id. Needs a `confirmed` reservation, business date = check_in, and a room (given or assigned) of the right type with status available/clean/inspected. Sets reservation `checked_in`, room `occupied`, opens the folio and **posts one `room` charge per night** (description `Room charge YYYY-MM-DD`, idempotency key `room:<reservation>:<date>`); total_minor is split with the remainder cents on the first nights so the sum equals `total_minor` exactly. `p_override = true` (manager/owner) allows early/late arrival (any date before check_out) and a dirty room; recorded in audit. No taxes are posted yet. |
+| `check_out(p_reservation_id uuid, p_allow_balance boolean default false)` | FO; `p_allow_balance` owner/manager only | `jsonb {reservation_id, status:'checked_out', balance_minor, housekeeping_task_id}`. Needs `checked_in`. Blocked unless folio balance = 0 (or manager override, audited with the balance). Sets room `dirty`, closes the folio, creates an open `clean` housekeeping task. |
+
+### Folio (owner, manager, front_desk, accountant can read; sign convention: positive balance = guest owes)
+| Function | Roles | Returns |
+|---|---|---|
+| `get_folio(p_reservation_id uuid)` | owner, manager, front_desk, accountant (RLS) | `jsonb {folio:{id,reservation_id,status,currency}, balance_minor, charges_minor, payments_minor, refunds_minor, adjustments_minor, entries:[{id,entry_type,category,amount_minor,description,method,reference,reason,posted_by,created_at}]}`, entries in posting order. Other roles/tenants: `folio not found`. |
+| `post_charge(p_folio_id uuid, p_amount_minor bigint, p_description text, p_category text default 'other', p_idempotency_key text default null)` | owner, manager, front_desk, accountant | `uuid` entry id. Amount 1..100000000. Category room, food_beverage, minibar, parking, spa, fee, tax, other. Refused on a closed folio. |
+| `record_payment(p_folio_id uuid, p_amount_minor bigint, p_method text, p_reference text default null, p_idempotency_key text default null)` | owner, manager, front_desk, accountant | `uuid`. Method cash, card_external, bank_transfer, other. Amount must not exceed the balance. Allowed on a closed folio (late settlement). The reference is an external terminal/transfer reference only; 13+ digits are rejected. |
+| `record_refund(p_folio_id uuid, p_amount_minor bigint, p_method text, p_reason text, p_reference text default null, p_idempotency_key text default null)` | owner, manager, accountant | `uuid`. Cannot exceed net amount paid. |
+| `adjust_folio(p_folio_id uuid, p_amount_minor bigint, p_reason text, p_idempotency_key text default null)` | owner, manager, accountant | `uuid`. Signed, non-zero: positive raises the balance, negative is a credit. Reason 3-200 chars. Allowed on closed folios. |
+
+Idempotency: a repeated key with the same folio, type and amount returns the original entry id and posts nothing; a different posting under the same key raises `idempotency key was already used for a different posting`. Corrections are new entries (adjustment/refund); nothing is edited or deleted.
+
+### Rooms and housekeeping
+| Function | Roles | Returns |
+|---|---|---|
+| `update_room_status(p_room_id uuid, p_status text, p_reason text default null)` | owner, manager, front_desk: any of available, dirty, clean, inspected, out_of_order, out_of_service. housekeeping: only dirty->clean and clean->inspected | `text` new status. `occupied` is never settable by hand and occupied rooms cannot be changed (`room is occupied; use check-out`). out_of_order/out_of_service need a 3-200 char reason. Setting clean/inspected closes matching open tasks. Same status = no-op. |
+| `create_housekeeping_task(p_room_id uuid, p_task_type text, p_notes text default null, p_assigned_to uuid default null)` | owner, manager, front_desk, housekeeping | `uuid`. Types clean, inspect, turndown. One unfinished task per room and type. `p_assigned_to` must be an owner/manager/front_desk/housekeeping member. Keep notes free of guest identity. |
+| `start_housekeeping_task(p_task_id uuid)` | same | `void`. open -> in_progress, assigns the caller if unassigned. |
+| `complete_housekeeping_task(p_task_id uuid)` | same | `void`. Task -> done. `clean` sets a dirty room to clean; `inspect` sets a dirty/clean room to inspected; `turndown` changes no status. |
+
+### Dashboard and AI usage
+| Function | Roles | Returns |
+|---|---|---|
+| `get_dashboard(p_property_id uuid, p_business_date date default null)` | any member | Same JSON as before. Now backed by a definer implementation so housekeeping/viewer still get it without reading reservations (it contains revenue figures). `property not found` for non-members. |
+| `ai_spend_today(p_kind text, p_org uuid default null)` | any user (RLS-scoped) | `bigint` USD micros since 00:00 UTC. `p_kind` hotel (needs `p_org`; members of that org) or dev (super_admin only; others get 0). |
+
+### Error messages (exact)
+`authentication required` - `property not found` - `reservation not found` - `room not found` - `room type not found` - `guest not found` - `folio not found` - `task not found` - `insufficient privileges` - `check-out must be after check-in` - `stays are limited to 60 nights` - `check-in date is in the past` - `check-in date is too far in the future` - `invalid number of guests` - `invalid reservation source` - `provide either guest details or a guest id` - `guest first and last name are required (1-80 characters)` - `invalid guest email` - `invalid guest phone` - `invalid guest details` - `party exceeds room type capacity` - `no availability for the selected room type and dates` - `room is not available for the selected dates` - `room is out of service` - `room is occupied` - `room is not clean` - `room does not belong to the selected room type` / `...to the reserved room type` - `a reason of 3-200 characters is required` - `text fields must not contain card numbers` - `reservation cannot be cancelled in its current status` - `reservation cannot be changed in its current status` - `reservation cannot be marked as no-show in its current status` - `arrival date has not been reached` - `only confirmed reservations can be checked in` - `check-in is only allowed on the arrival date` - `the stay has already ended` - `a room must be assigned before check-in` - `only checked-in reservations can be checked out` - `folio balance must be zero before check-out` - `folio is closed` - `amount must be between 1 and 100000000 minor units` - `invalid charge category` - `invalid payment method` - `payment exceeds the folio balance` - `refund exceeds the amount paid` - `description must be 1-200 characters` - `reference is too long` - `invalid idempotency key` - `idempotency key was already used for a different posting` - `invalid room status` - `room is occupied; use check-out` - `invalid reason` - `invalid task type` - `invalid notes` - `assignee is not eligible` - `an open task of this type already exists for the room` - `task cannot be started in its current status` - `task is already completed` - `invalid agent kind` - `organization is required for hotel agents`.
+
+### AI usage recording
+`private.record_ai_usage(p_org, p_user, p_kind, p_agent_id, p_model, p_input_tokens, p_output_tokens, p_cost_usd_micros) returns uuid` is a definer function with **no client EXECUTE and no public wrapper**. A runtime that only holds the user's JWT (ADR-011) therefore cannot call it yet; see the open points.
 
 ## Manual super admin promotion
 `supabase/manual/promote-super-admin.sql` (see `supabase/manual/README.md`). `supabase/seed.sql` creates no data.
@@ -80,16 +145,16 @@ export DO_NOT_TRACK=1
 npx supabase db reset            # applies all migrations to the local stack
 bash supabase/tests/run.sh       # psql, one rolled-back transaction per file; optional arg filters files
 ```
-Files: `01_identity` (profiles, role guard, anon lockout, structural checks), `02_isolation` (two tenants, roles, forged ids), `03_reservations` (double booking, constraints, transitions), `04_dashboard` (hand-computed fixture), `05_create_organization` (validation, 3-org cap), `06_promote_super_admin` (robust to pre-existing audit rows), `07_security_review_fixes` (migration 6). Override the target with `DATABASE_URL`.
+Files: `01_identity` (profiles, role guard, anon lockout, structural checks), `02_isolation` (two tenants, roles, forged ids), `03_reservations` (double booking, constraints, transitions; fixtures are inserted by a privileged helper because clients can no longer insert), `04_dashboard` (hand-computed fixture), `05_create_organization`, `06_promote_super_admin`, `07_security_review_fixes`, `08_pii_restriction` (ADR-014, no client writes), `09_reservation_rpcs` (pricing, availability, validation, workflow, roles, cross-tenant), `10_folio` (ledger, idempotency, card-number rejection, append-only, roles, cross-tenant), `11_housekeeping`, `12_ai_usage` (plus structural checks: anon execute, search_path, RLS), `13_demo_operations`. Shared fixture for 08+: `_fixture_ops.sql`. Override the target with `DATABASE_URL`.
 
 ## Limitations and open points
-- Folios/ledger, housekeeping tasks, maintenance, reservation history and rate plans are Phase 4. No payment data of any kind is stored.
-- Phase 3 reservation inserts still carry a client-supplied `total_minor` (currency is forced to the property's). Price changes after creation must go through an audited RPC in Phase 4, which will also compute totals server-side. `properties.currency` is immutable for clients.
-- `organization_members` can still be inserted directly by owner/manager (RLS-limited, now audited). An invitation/accept flow is required before any member-management UI ships (Phase 4+).
-- Room attributes other than `status` (number, floor, type) cannot be edited by clients yet; room types cannot change `code`.
-- Reservation status transitions are enforced in the database; checks such as "room must be clean before check-in" are Phase 4 workflow functions.
-- `audit_logs` rows are only written by definer functions (and the manual script); there is no client-side audit insert. Organizations that have audit rows cannot be deleted (by design; deletion is not offered).
-- Profiles are readable only by their owner, so a member list cannot show co-workers' display names yet.
-- Concurrency of the exclusion constraint and the 3-org cap is enforced by Postgres (constraint, advisory lock) but not load-tested.
-- The "3 organizations" cap counts organizations by `created_by`; deleting a user sets it null.
+- No payment data of any kind is stored beyond method and an external reference. No taxes are modelled yet (room charges only; `tax` is an allowed charge category). Pricing is nights x `base_rate_minor`; rate plans, seasons and length-of-stay rules are not implemented.
+- Reservations cannot be edited after creation (dates, guest, occupancy): there is no `modify_reservation` RPC yet, and room moves/upgrades for in-house guests are not implemented. Early departure does not refund unused nights automatically; a manager uses `adjust_folio`.
+- Availability counts rooms by their *current* status (no maintenance calendar). Creating a guest through `create_reservation` always inserts a new guest row (no email de-duplication).
+- `private.record_ai_usage` has no caller that works under ADR-011 (JWT only). The Phase 5 runtime needs either a tightly validated public wrapper (accepting that a member could inflate its own organization's spend) or an ADR for a restricted service credential. `public.dev_ai_usage` (migration 20261216000001, Nova) overlaps with `ai_usage` rows of kind `dev`; consolidate before Phase 5.
+- `public.room_stays` is a non-invoker view by design (see RLS matrix).
+- `organization_members` can still be inserted directly by owner/manager (RLS-limited, audited). An invitation/accept flow is required before any member-management UI ships.
+- Room attributes other than status (number, floor, type) cannot be edited by clients; room types cannot change `code`. Deleting an organization/property is impossible once ledgers or audit rows exist (append-only triggers); no delete feature is offered.
+- Profiles are readable only by their owner, so a member list cannot show co-workers' display names yet. Housekeeping `assigned_to` is a bare user id for the same reason.
+- Concurrency of the exclusion constraint, the per-room-type advisory lock and the 3-org cap is enforced by Postgres but not load-tested.
 - Not verified: behaviour through PostgREST/GoTrue over HTTP (tests use psql with simulated JWT claims); that belongs to the Playwright e2e tests.

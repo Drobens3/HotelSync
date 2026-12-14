@@ -644,7 +644,7 @@ begin
       select jsonb_agg(jsonb_build_object(
                'id', e.id, 'entry_type', e.entry_type, 'category', e.category, 'amount_minor', e.amount_minor,
                'description', e.description, 'method', e.method, 'reference', e.reference, 'reason', e.reason,
-               'posted_by', e.posted_by, 'created_at', e.created_at) order by e.created_at, e.id)
+               'posted_by', e.posted_by, 'created_at', e.created_at) order by e.seq)
       from public.folio_entries e where e.folio_id = s.folio_id), '[]'::jsonb));
 end $$;
 revoke all on function public.get_folio(uuid) from public, anon;

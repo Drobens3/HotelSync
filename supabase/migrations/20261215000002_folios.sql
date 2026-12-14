@@ -23,6 +23,7 @@ create index folios_property_status_idx on public.folios (property_id, status);
 
 create table public.folio_entries (
   id              uuid primary key default gen_random_uuid(),
+  seq             bigint generated always as identity,  -- stable posting order (created_at ties inside one transaction)
   organization_id uuid not null,
   property_id     uuid not null,
   folio_id        uuid not null,
@@ -53,7 +54,7 @@ create table public.folio_entries (
     and coalesce(reason, '')    !~ '(\d[ -]?){13,}')
 );
 create index folio_entries_org_idx on public.folio_entries (organization_id);
-create index folio_entries_folio_idx on public.folio_entries (folio_id, created_at);
+create index folio_entries_folio_idx on public.folio_entries (folio_id, seq);
 create unique index folio_entries_idem_idx on public.folio_entries (property_id, idempotency_key)
   where idempotency_key is not null;
 

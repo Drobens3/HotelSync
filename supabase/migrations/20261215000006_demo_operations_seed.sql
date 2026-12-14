@@ -44,19 +44,23 @@ begin
   select s.organization_id, s.property_id, s.folio_id, 'payment', 'payment', -s.pay,
          'Payment (' || s.method || ')', s.method, 'DEMO-' || s.code
   from (
-    select r.organization_id, r.property_id, f.id as folio_id, r.confirmation_code as code,
-           (array['cash','card_external','bank_transfer'])[(row_number() over (order by r.confirmation_code))::int % 3 + 1] as method,
+    select x.organization_id, x.property_id, x.folio_id, x.code,
+           (array['cash','card_external','bank_transfer'])[x.rn % 3 + 1] as method,
            case
-             when r.status = 'checked_out' then r.total_minor
-             when k.k in (0, 1) then least(r.total_minor, r.total_minor / (r.check_out - r.check_in))   -- first-night deposit
-             when k.k = 2 then r.total_minor                                                          -- paid in full
-             when k.k = 3 then r.total_minor / 2                                                      -- partial
+             when x.status = 'checked_out' then x.total_minor
+             when x.rn % 6 in (0, 1) then least(x.total_minor, x.total_minor / x.nights)   -- first-night deposit
+             when x.rn % 6 = 2 then x.total_minor                                          -- paid in full
+             when x.rn % 6 = 3 then x.total_minor / 2                                      -- partial
              else 0
            end as pay
-    from public.reservations r
-    join public.folios f on f.reservation_id = r.id
-    cross join lateral (select ((row_number() over (order by r.confirmation_code))::int % 6) as k) k
-    where r.property_id = p_property
+    from (
+      select r.organization_id, r.property_id, f.id as folio_id, r.confirmation_code as code, r.status, r.total_minor,
+             (r.check_out - r.check_in) as nights,
+             (row_number() over (order by r.confirmation_code))::int as rn
+      from public.reservations r
+      join public.folios f on f.reservation_id = r.id
+      where r.property_id = p_property
+    ) x
   ) s
   where s.pay > 0;
 
