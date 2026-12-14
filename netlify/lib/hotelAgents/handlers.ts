@@ -5,7 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireUser } from "../auth.ts";
 import { errorResponse, HttpError, json, methodNotAllowed, requestIdOf } from "../http.ts";
-import { canApprove, canUseAgent, getAgent, getTool, listAgents, toolsFor, wireTool, type AgentDef, type ToolDef } from "./catalog.ts";
+import { approverRolesFor, canApprove, canUseAgent, needsApprovalFacts, getAgent, getTool, listAgents, toolsFor, wireTool, type AgentDef, type ApprovalFacts, type ToolDef } from "./catalog.ts";
 import { callClaude, type ClaudeBlock } from "./claude.ts";
 import { centsToMicros, getAnthropicConfig, getHotelBudgetCents, getPlatformHotelBudgetCents } from "./config.ts";
 import { AI_DISABLED_MESSAGES, aiDisabledReason, getUsageSigningSecret, reserveUsage, settleUsage } from "../aiGate.ts";
@@ -151,11 +151,32 @@ async function addMessage(s: ChatState, role: "user" | "assistant" | "tool", con
   if (error) console.error(`[${s.requestId}] message store failed: ${error.code ?? ""}`);
 }
 
-function proposalOut(row: Record<string, unknown>, tool: ToolDef, role: string): ProposalOut {
+/** Row facts that the executing RPC checks for front_desk/housekeeping (work order ownership, room status). Reads run as the
+ *  user under RLS; a failed read gives no facts, and then those roles are simply not offered approval. */
+async function loadApprovalFacts(supabase: SupabaseClient, userId: string, tool: ToolDef, args: unknown): Promise<ApprovalFacts> {
+  const a = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
+  const facts: ApprovalFacts = { userId };
+  try {
+    if (tool.name === "update_work_order_status" && typeof a.work_order_id === "string" && UUID.test(a.work_order_id)) {
+      const { data } = await supabase.from("maintenance_work_orders").select("assigned_to, reported_by").eq("id", a.work_order_id).maybeSingle();
+      facts.workOrder = (data as { assigned_to: unknown; reported_by: unknown } | null) ?? null;
+    } else if (tool.name === "update_room_status" && typeof a.room_id === "string" && UUID.test(a.room_id)) {
+      const { data } = await supabase.from("rooms").select("status").eq("id", a.room_id).maybeSingle();
+      facts.roomStatus = (data as { status: string } | null)?.status ?? null;
+    }
+  } catch {
+    /* no facts: the limited roles are not offered approval */
+  }
+  return facts;
+}
+
+async function proposalOut(row: Record<string, unknown>, tool: ToolDef, role: string, supabase: SupabaseClient, userId: string): Promise<ProposalOut> {
+  const args = row.args as Record<string, unknown>;
+  const facts = needsApprovalFacts(tool, role) ? await loadApprovalFacts(supabase, userId, tool, args) : undefined;
   return {
     id: String(row.id), tool: String(row.tool), args: row.args as Record<string, unknown>, args_sha256: String(row.args_sha256),
     summary: String(row.summary), status: String(row.status), expires_at: String(row.expires_at), agent_id: String(row.agent_id),
-    can_approve: canApprove(tool, role), created_at: row.created_at ? String(row.created_at) : undefined,
+    can_approve: canApprove(tool, role, args, facts), created_at: row.created_at ? String(row.created_at) : undefined,
   };
 }
 
@@ -196,7 +217,7 @@ async function runToolUse(s: ChatState, block: { id: string; name: string; input
       return result("The proposal could not be created. The signed-in user may not be allowed to request this action.", true);
     }
     const row = data as Record<string, unknown>;
-    const p = proposalOut(row, tool, s.role);
+    const p = await proposalOut(row, tool, s.role, s.supabase, s.userId);
     proposals.push(p);
     await audit("ok", args);
     await addMessage(s, "tool", { name: tool.name, status: "proposal_created", proposal_id: p.id });
@@ -421,7 +442,7 @@ function publicProposal(r: Record<string, unknown>) {
   return {
     id: r.id, tool: r.tool, args: r.args, args_sha256: r.args_sha256, summary: r.summary, status: r.status, expires_at: r.expires_at,
     agent_id: r.agent_id, conversation_id: r.conversation_id, created_at: r.created_at, decided_at: r.decided_at ?? null, result: r.result ?? null,
-    approver_roles: tool?.approver_roles ?? [],
+    approver_roles: tool ? approverRolesFor(tool, (r.args ?? {}) as Record<string, unknown>) : [],
   };
 }
 
@@ -436,15 +457,18 @@ export async function handleProposalList(req: Request, requestId: string): Promi
   const { data, error } = await supabase.from("hotel_agent_proposals").select("*").eq("organization_id", orgId).order("created_at", { ascending: false }).limit(50);
   if (error) throw new HttpError(500, "internal_error", "Internal error");
   const now = Date.now();
-  const proposals = ((data ?? []) as Record<string, unknown>[]).map((r) => {
+  const proposals = await Promise.all(((data ?? []) as Record<string, unknown>[]).map(async (r) => {
     const tool = getTool(r.tool);
     const expired = r.status === "pending" && Date.parse(String(r.expires_at)) <= now;
     // Vera L4: a pending proposal whose stored args no longer pass server validation (e.g. written directly with
     // extra keys) is shown as "invalid" and cannot be approved; execution would refuse it anyway.
     const invalid = r.status === "pending" && !expired && (!tool || tool.kind !== "write" || !validateToolInput(tool, r.args).ok);
     const pending = r.status === "pending" && !expired && !invalid;
-    return { ...publicProposal(r), status: expired ? "expired" : invalid ? "invalid" : r.status, can_approve: pending && !!tool && canApprove(tool, role) };
-  });
+    // Argument-aware (Vera L1): the role must be accepted by the executing RPC for THESE arguments (and, for front_desk
+    // and housekeeping on work orders/rooms, for this row). The database decides again at approval.
+    const facts = pending && tool && needsApprovalFacts(tool, role) ? await loadApprovalFacts(supabase, userId, tool, r.args) : undefined;
+    return { ...publicProposal(r), status: expired ? "expired" : invalid ? "invalid" : r.status, can_approve: pending && !!tool && canApprove(tool, role, r.args as Record<string, unknown>, facts) };
+  }));
   return json(200, { proposals });
 }
 

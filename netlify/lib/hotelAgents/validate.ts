@@ -11,6 +11,33 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 /** 12+ digits, optionally separated by single spaces or dashes: could be a card number. */
 const DIGIT_RUN = /(?:\d[ -]?){12,}/;
 
+// Card numbers and card security codes (Vera L3). Mirror of SQL private.looks_like_card_number
+// (supabase/migrations/20261220000003_phase10_review_fixes.sql); the database is the authority, this catches it early.
+const UUID_ANY = /(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])/gi;
+const ISO_DATETIME = /(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?(?![0-9])/gi;
+/** 13 to 19 digits separated by at most 3 characters that are neither digits nor letters. */
+const CARD_RUN = /(?:[0-9][^0-9A-Za-z]{0,3}){12,18}[0-9]/g;
+const CARD_CODE = /\b(?:cvv2?|cvc2?|csc|cvn|cid|security code|verification (?:code|value|number))\b[^0-9]{0,15}[0-9]{3,4}(?![0-9])/i;
+
+export function luhnValid(s: string): boolean {
+  const digits = s.replace(/[^0-9]/g, "");
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    const d = Number(digits[digits.length - 1 - i]);
+    const m = i % 2 === 1 ? d * 2 : d;
+    sum += Math.floor(m / 10) + (m % 10);
+  }
+  return digits.length > 0 && sum % 10 === 0;
+}
+/** UUIDs and ISO date-times are ignored; 16+ digits are always refused, 13 to 15 digits only when Luhn passes (phone numbers have 7 to 15 digits). */
+export function looksLikeCardNumber(text: string): boolean {
+  const cleaned = text.replace(UUID_ANY, " ").replace(ISO_DATETIME, " ");
+  for (const m of cleaned.matchAll(CARD_RUN)) {
+    if (m[0].replace(/[^0-9]/g, "").length >= 16 || luhnValid(m[0])) return true;
+  }
+  return CARD_CODE.test(text);
+}
+
 export function isRealDate(s: string): boolean {
   if (!DATE.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
@@ -98,7 +125,7 @@ export function validateToolInput(tool: ToolDef, input: unknown): Validation {
   }
   if (tool.kind === "write") {
     for (const [k, v] of Object.entries(out)) {
-      if (typeof v === "string" && !DATE.test(v) && !UUID.test(v) && /(?:\d[ -]?){13,}/.test(v)) return fail(`"${k}" must not contain card numbers`);
+      if (typeof v === "string" && looksLikeCardNumber(v)) return fail(`"${k}" must not contain card numbers`);
     }
   }
   return { ok: true, value: out };

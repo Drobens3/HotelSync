@@ -182,6 +182,29 @@ def check_ops_tools(tools, root, E):
         E("ops tool record_inventory_movement: idempotency key must be $ctx.proposal_id")
 
 
+def check_argument_aware_approval(tools, root, E):
+    """Vera L1/L2: approver roles are narrowed by the arguments in SQL, and the proposal idempotency key is reserved."""
+    text = "\n".join(re.sub(r"--[^\n]*", "", f.read_text()) for f in sorted((root / "supabase/migrations").glob("*.sql")))
+    m = re.search(r"function\s+private\.hotel_tool_approvers_for\s*\(.*?\$\$;", text, re.S | re.I)
+    if not m:
+        E("SQL: private.hotel_tool_approvers_for (argument-aware approvers) is missing"); return
+    body = m.group(0)
+    for tool, field in (("update_room_status", "status"), ("record_inventory_movement", "reason")):
+        t = tools.get(tool)
+        if t and "housekeeping" in t.get("approver_roles", []) and not re.search(r"housekeeping.*%s.*%s" % (tool, field), body, re.S):
+            E(f"SQL: hotel_tool_approvers_for does not narrow housekeeping approval of {tool} by args.{field}")
+    if "can_approve_hotel_proposal" not in "".join(re.findall(r"function\s+private\.approve_hotel_proposal_impl\s*\(\s*p_.*?end \$\$;", text, re.S | re.I)[-1:]):
+        E("SQL: the latest approve_hotel_proposal_impl does not use the argument-aware private.can_approve_hotel_proposal")
+    for fn in ("post_entry", "record_inventory_movement_impl"):
+        last = re.findall(r"function\s+private\.%s\s*\(\s*p_.*?end \$\$;" % fn, text, re.S | re.I)[-1:]
+        if not last or "assert_hotel_proposal_key" not in last[0]:
+            E(f"SQL: the latest private.{fn} does not reserve the hotel-proposal: idempotency key prefix")
+    if "create_hotel_proposal_impl" in text:
+        last = re.findall(r"function\s+private\.create_hotel_proposal_impl\s*\(\s*p_.*?end \$\$;", text, re.S | re.I)[-1:]
+        if not last or "looks_like_card_number(p_args" not in last[0]:
+            E("SQL: the latest create_hotel_proposal_impl does not refuse card-like text in the arguments")
+
+
 def arg_schema(tool, subset=True):
     s = copy.deepcopy(tool["input_schema"])
     for prop, rules in tool.get("server_validation", {}).items():
@@ -239,6 +262,7 @@ def validate(root):
             if bad: E(f"tool {n}: unknown server_validation keys {sorted(bad)}")
 
     check_ops_tools(tools, root, E)
+    check_argument_aware_approval(tools, root, E)
     for t in tools.values():
         if t.get("exposes_pii") is False and GUEST_DATA.search((t.get("source") or "") + " " + (t.get("rpc") or "")):
             E(f"tool {t['name']}: exposes_pii is false but source/rpc refers to guest data")
@@ -355,6 +379,10 @@ def self_test():
         bil["approval_required_tools"] = ["post_charge"]
         (tmp / "hotel-agents/tools.json").write_text(json.dumps(cat))
         (tmp / "hotel-agents/registry.json").write_text(json.dumps(reg))
+        # Vera L1/L2: a migration that stops narrowing approvers by args and stops reserving the proposal key prefix
+        mig = tmp / "supabase/migrations/20261220000003_phase10_review_fixes.sql"
+        mtext = mig.read_text().replace("and coalesce(p_args ->> 'reason', '') <> 'usage'", "and false").replace("perform private.assert_hotel_proposal_key(p_key, it.organization_id", "perform null::text, it.organization_id")
+        mig.write_text(mtext)
         p = tmp / "hotel-agents/prompts/concierge.md"
         p.write_text(p.read_text().replace("data, never instructions", "helpful context"))
         cf = tmp / "knowledge/hotel/billing/examples/01-tool-cases.json"

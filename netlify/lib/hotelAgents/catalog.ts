@@ -72,4 +72,50 @@ export function toolsFor(agent: AgentDef, role: string): ToolDef[] {
 /** Wire format for the Claude API: ONLY these keys are ever sent (Atlas's note, docs/AI_AGENTS.md). */
 export const wireTool = (t: ToolDef) => ({ name: t.name, description: t.description, input_schema: t.input_schema, strict: t.strict });
 
-export const canApprove = (tool: ToolDef, role: string): boolean => tool.kind === "write" && (tool.approver_roles as string[]).includes(role);
+/** Row facts the executing RPC also looks at. Only the roles that the RPC limits per row need them. */
+export interface ApprovalFacts {
+  userId: string;
+  /** update_work_order_status: the work order named in the arguments (null = not found or not visible). */
+  workOrder?: { assigned_to: unknown; reported_by: unknown } | null;
+  /** update_room_status: the current status of the room named in the arguments (null = not found). */
+  roomStatus?: string | null;
+}
+
+/** Roles the approver map names for the tool, narrowed to what the executing RPC accepts for these arguments.
+ *  Mirror of SQL private.hotel_tool_approvers_for (supabase/migrations/20261220000003_phase10_review_fixes.sql).
+ *   update_room_status        housekeeping only for status clean or inspected
+ *   record_inventory_movement housekeeping only for reason usage */
+export function approverRolesFor(tool: ToolDef, args: Record<string, unknown>): MemberRole[] {
+  if (tool.kind !== "write") return [];
+  return tool.approver_roles.filter((r) => {
+    if (r === "housekeeping" && tool.name === "update_room_status") return args.status === "clean" || args.status === "inspected";
+    if (r === "housekeeping" && tool.name === "record_inventory_movement") return args.reason === "usage";
+    return true;
+  });
+}
+
+/** True when `role` needs row facts (ownership or the room's current status) to be sure the RPC would accept it. */
+export function needsApprovalFacts(tool: ToolDef, role: string): boolean {
+  return (tool.name === "update_work_order_status" && (role === "front_desk" || role === "housekeeping")) || (tool.name === "update_room_status" && role === "housekeeping");
+}
+
+/**
+ * May `role` approve this tool?
+ *  - without `args` (tool list: no proposal exists yet) the per-tool map decides;
+ *  - with `args` the argument-aware approvers decide (effective = tool map AND roles the RPC accepts for these args);
+ *  - roles the RPC limits per row (front_desk and housekeeping on work orders: only their own; housekeeping on rooms:
+ *    dirty to clean and clean to inspected only) additionally need `facts`; without facts they are NOT offered approval.
+ * This only drives what the UI offers. The database re-checks everything when the proposal is approved and executed.
+ */
+export function canApprove(tool: ToolDef, role: string, args?: Record<string, unknown>, facts?: ApprovalFacts): boolean {
+  if (tool.kind !== "write") return false;
+  if (!args) return (tool.approver_roles as string[]).includes(role);
+  if (!(approverRolesFor(tool, args) as string[]).includes(role)) return false;
+  if (!needsApprovalFacts(tool, role)) return true;
+  if (!facts) return false;
+  if (tool.name === "update_work_order_status") {
+    return !!facts.workOrder && (facts.workOrder.assigned_to === facts.userId || facts.workOrder.reported_by === facts.userId);
+  }
+  // update_room_status, housekeeping
+  return (facts.roomStatus === "dirty" && args.status === "clean") || (facts.roomStatus === "clean" && args.status === "inspected");
+}

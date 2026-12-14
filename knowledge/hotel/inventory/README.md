@@ -5,7 +5,7 @@ Agent id: `inventory` · Model: `haiku` (`claude-haiku-5-5`) · Status: **active
 Team B (hotel operations) agent. It never receives GitHub, deploy or code tools, and only sees the signed-in user's organization through tenant-scoped, audited tools.
 
 **Purpose:** Estimate amenity and linen needs from occupancy.  
-**Allowed roles:** owner, manager  
+**Allowed roles:** owner, manager, housekeeping (housekeeping can approve only usage movements)  
 **Tools:** `get_dashboard`  
 **Approval required:** none (read-only)  
 **Status note:** Active (Phase 10): reads stock levels and low-stock items and proposes stock movements for approval. Cannot order or buy anything; no costs, suppliers or purchase orders exist.

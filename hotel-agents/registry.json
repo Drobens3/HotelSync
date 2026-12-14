@@ -341,7 +341,8 @@
       "purpose": "Check stock levels against reorder and par levels, flag low stock, estimate needs from occupancy and propose stock movements for approval.",
       "allowed_roles": [
         "owner",
-        "manager"
+        "manager",
+        "housekeeping"
       ],
       "tools": [
         "get_dashboard",

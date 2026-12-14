@@ -107,7 +107,7 @@ describe("catalog", () => {
   });
   it("housekeeping cannot use the PII agents; viewer only gets non-PII agents", () => {
     const hk = listAgents().filter((a) => a.allowed_roles.includes("housekeeping")).map((a) => a.id).sort();
-    expect(hk).toEqual(["concierge", "housekeeping", "maintenance"]);
+    expect(hk).toEqual(["concierge", "housekeeping", "inventory", "maintenance"]);
     expect(hk).not.toContain("billing");
     expect(hk).not.toContain("front-desk");
     const viewer = listAgents().filter((a) => a.allowed_roles.includes("viewer")).map((a) => a.id).sort();
@@ -204,7 +204,7 @@ describe("GET /api/hotel-agents", () => {
   };
   it("housekeeping sees only agents its role may use, with locked agents listed separately", async () => {
     const body = await (await list("housekeeping")).json();
-    expect(body.agents.map((a: { id: string }) => a.id).sort()).toEqual(["concierge", "housekeeping", "maintenance"]);
+    expect(body.agents.map((a: { id: string }) => a.id).sort()).toEqual(["concierge", "housekeeping", "inventory", "maintenance"]);
     expect(body.unavailable_agents.map((a: { id: string }) => a.id)).toContain("billing");
     expect(body.unavailable_agents.map((a: { id: string }) => a.id)).toContain("front-desk");
     expect(body.ai_configured).toBe(true);
@@ -601,6 +601,54 @@ describe("proposals: approve / reject", () => {
     const body = await (await handleProposalList(new Request(`http://x/p?organization_id=${ORG_A}`, { headers: authed }), "t")).json();
     expect(body.proposals[0].status).toBe("invalid");
     expect(body.proposals[0].can_approve).toBe(false);
+  });
+
+  it("list is argument-aware: housekeeping cannot approve out_of_order or a non-usage stock movement (Vera L1)", async () => {
+    const ROOM = "13131313-1313-4313-8313-131313131313";
+    st.tables.hotel_agent_proposals = [
+      row({ id: "a1", status: "pending", tool: "update_room_status", args: { room_id: ROOM, status: "out_of_order", reason: "Cracked window" } }),
+      row({ id: "a2", status: "pending", tool: "record_inventory_movement", args: { item_id: RES, delta: 5, reason: "receipt" } }),
+      row({ id: "a3", status: "pending", tool: "record_inventory_movement", args: { item_id: RES, delta: -5, reason: "usage" } }),
+    ];
+    setRole("housekeeping");
+    let body = await (await handleProposalList(new Request(`http://x/p?organization_id=${ORG_A}`, { headers: authed }), "t")).json();
+    expect(body.proposals.map((p: { can_approve: boolean }) => p.can_approve)).toEqual([false, false, true]);
+    expect(body.proposals[0].approver_roles).toEqual(["owner", "manager", "front_desk"]);
+    expect(body.proposals[1].approver_roles).toEqual(["owner", "manager"]);
+    setRole("manager");
+    body = await (await handleProposalList(new Request(`http://x/p?organization_id=${ORG_A}`, { headers: authed }), "t")).json();
+    expect(body.proposals.map((p: { can_approve: boolean }) => p.can_approve)).toEqual([true, true, true]);
+  });
+
+  it("list checks work order ownership for front_desk and housekeeping, and room status for housekeeping (Vera L1)", async () => {
+    const ME = "00000000-0000-4000-8000-0000000000a1";
+    const OTHER = "00000000-0000-4000-8000-0000000000b2";
+    const WO_MINE = "12121212-1212-4212-8212-121212121201";
+    const WO_ASSIGNED = "12121212-1212-4212-8212-121212121202";
+    const WO_OTHER = "12121212-1212-4212-8212-121212121203";
+    const ROOM_DIRTY = "13131313-1313-4313-8313-131313131301";
+    const ROOM_AVAILABLE = "13131313-1313-4313-8313-131313131302";
+    st.tables.maintenance_work_orders = [
+      { id: WO_MINE, assigned_to: null, reported_by: ME },
+      { id: WO_ASSIGNED, assigned_to: ME, reported_by: OTHER },
+      { id: WO_OTHER, assigned_to: OTHER, reported_by: OTHER },
+    ];
+    st.tables.rooms = [{ id: ROOM_DIRTY, status: "dirty" }, { id: ROOM_AVAILABLE, status: "available" }];
+    st.tables.hotel_agent_proposals = [
+      row({ id: "w1", status: "pending", tool: "update_work_order_status", args: { work_order_id: WO_MINE, status: "in_progress" } }),
+      row({ id: "w2", status: "pending", tool: "update_work_order_status", args: { work_order_id: WO_ASSIGNED, status: "in_progress" } }),
+      row({ id: "w3", status: "pending", tool: "update_work_order_status", args: { work_order_id: WO_OTHER, status: "in_progress" } }),
+      row({ id: "r1", status: "pending", tool: "update_room_status", args: { room_id: ROOM_DIRTY, status: "clean" } }),
+      row({ id: "r2", status: "pending", tool: "update_room_status", args: { room_id: ROOM_AVAILABLE, status: "clean" } }),
+    ];
+    const ids = async () => (await (await handleProposalList(new Request(`http://x/p?organization_id=${ORG_A}`, { headers: authed }), "t")).json()).proposals.map((p: { can_approve: boolean }) => p.can_approve);
+    setRole("front_desk");
+    expect(await ids()).toEqual([true, true, false, true, true]); // front_desk may approve any room status; only its own work orders
+    setRole("housekeeping");
+    expect(await ids()).toEqual([true, true, false, true, false]); // dirty to clean only on a dirty room
+    setRole("manager");
+    expect(await ids()).toEqual([true, true, true, true, true]);
+    st.tables.maintenance_work_orders = []; st.tables.rooms = [];
   });
 });
 

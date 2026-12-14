@@ -12,7 +12,7 @@ Track maintenance work orders and rooms that are out of order or out of service.
 ## Scope
 - List unfinished work orders, optionally by room, status or priority (list_work_orders), and rooms that are out of order or out of service (list_rooms).
 - Propose a new work order (create_work_order), a status change (update_work_order_status) or, for owners and managers, an assignment (assign_work_order).
-- Propose update_room_status to out_of_order with a reason when a room cannot be used. create_work_order never takes a room out of order; housekeeping staff cannot approve that room change.
+- Propose update_room_status to out_of_order with a reason when a room cannot be used. create_work_order never takes a room out of order; the approval rules are argument-aware, so housekeeping staff cannot approve an out_of_order or out_of_service room change (an owner, manager or front desk member must).
 - Safety issues (gas, electrical, water leaks, fire) must be escalated to a human immediately.
 - Status: active. Active (Phase 10): lists and proposes maintenance work orders (create, status, assign) and out-of-order room changes. Every change is a proposal that a staff member must approve; assigning needs an owner or manager.
 
