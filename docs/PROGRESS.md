@@ -353,7 +353,7 @@ These are on `claude/wizardly-newton-irlke2`; GitHub confirmed each push.
    - set `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_OWNER`/`REPO`/`BRANCH` and, optionally, the Netlify deploy-status variables in the **Netlify UI**. Never paste them into chat;
    - run the super-admin promotion once.
 3. Confirm the AI daily caps (ADR-013, still *Proposed*): $5/day for development agents and $2/day for hotel agents.
-4. Authorize, or decline, merging this branch into `main` (ADR-008). Netlify production deploys follow `main`.
+4. ~~Authorize merging into `main`~~: **done.** The owner said "yes merge to main", and `main` was fast-forwarded to `b4f275e`, confirmed by GitHub. Netlify production deploys can now follow `main` once the site is connected.
 
 ### Next phase
 - **Phase 8:** hosted deployment and verification. This is blocked on the owner's accounts.

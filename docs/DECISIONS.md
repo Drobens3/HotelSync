@@ -85,6 +85,7 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
   - Development happens on `claude/wizardly-newton-irlke2`, and nothing is merged into `main` without the owner's authorization.
   - The Development Agent Console commits approved changes to the branch configured by `GITHUB_BRANCH`, which defaults to `main` for the demo, so Netlify redeploys.
   - If branch protection or rulesets on `main` require pull requests, the conflict is documented and the owner decides; protections are never bypassed.
+- **2026-12-14:** the owner authorized the merge ("yes merge to main"). `main` was fast-forwarded from `5db9b69` to `b4f275e` with no force-push, and GitHub confirmed the new head.
 
 ## ADR-009 — Network access for research and the weather API
 

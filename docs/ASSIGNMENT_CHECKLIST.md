@@ -7,7 +7,7 @@ A requirement is marked Done only when it has evidence. Last updated: 2026-12-14
 |---|---|---|---|---|---|
 | 1 | Application idea | Done | `README.md`, `CLAUDE.md` (HotelSync AI hotel PMS) | Review | — |
 | 2 | Free external API selected | Done | Open-Meteo: `docs/research/open-meteo.md`, ADR-007; in the app: `netlify/functions/weather.mts`, `src/components/WeatherCard.tsx` (with attribution) | `live-weather.mts`, `live-weather-e2e.mts` against the real API (PASSED); unit tests mocked | — |
-| 3 | GitHub repository | Done | https://github.com/Drobens3/HotelSync (branch `claude/wizardly-newton-irlke2`) | `git push` confirmed by remote | Merge to `main` needs owner authorization |
+| 3 | GitHub repository | Done | https://github.com/Drobens3/HotelSync: `main` (merged with the owner's authorization on 2026-12-14) and the development branch `claude/wizardly-newton-irlke2` | GitHub API shows `main` at `b4f275e` | — |
 | 4 | Claude Code used for development | Done | Commit trailers and session link in git history | `git log` | — |
 | 5 | Official documentation research | Done | `docs/research/*.md` (10 topics + repo review) | Each doc lists sources, date, findings, limitations, blockers | Partial blockers listed in each doc (e.g. some OWASP detail pages) |
 | 6 | Development expert roster | Done | `docs/expert-roster.md` | `scripts/validate_agents.py` (consistent IDs) | — |
