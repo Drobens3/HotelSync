@@ -1,1 +1,136 @@
 @import "tailwindcss" source("../src");
+
+/*
+ * Design tokens. Contrast ratios (WCAG 2.x, computed) are listed in the Phase 3 report.
+ * Brand teal #14B8A6 fails as text on light (2.38:1): text/links/buttons on light use #0F766E.
+ * Blue #2563EB fails on dark (3.90:1): links on dark use #60A5FA.
+ */
+:root {
+  color-scheme: light dark;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --border: #cbd5e1;
+  --control: #64748b;
+  --fg: #0f172a;
+  --fg-muted: #475569;
+  --brand: #0f766e;
+  --brand-fg: #ffffff;
+  --brand-soft: #e6f4f1;
+  --brand-soft-fg: #0f766e;
+  --link: #1d4ed8;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-fg: #991b1b;
+  --success-bg: #f0fdf4;
+  --success-fg: #166534;
+  --warn-bg: #fffbeb;
+  --warn-fg: #92400e;
+  --focus: #1d4ed8;
+  --glass-bg: rgb(255 255 255 / 0.72);
+  --glass-border: rgb(15 23 42 / 0.12);
+  --glass-solid: #eef3f7;
+  --accent-fill: #14b8a6; /* decorative fills only, never text */
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #020617;
+    --surface: #0f172a;
+    --surface-2: #1e293b;
+    --border: #334155;
+    --control: #94a3b8;
+    --fg: #f1f5f9;
+    --fg-muted: #94a3b8;
+    --brand: #2dd4bf;
+    --brand-fg: #04201d;
+    --brand-soft: #134e4a;
+    --brand-soft-fg: #5eead4;
+    --link: #60a5fa;
+    --danger: #fca5a5;
+    --danger-bg: #3f1212;
+    --danger-fg: #fecaca;
+    --success-bg: #052e16;
+    --success-fg: #86efac;
+    --warn-bg: #451a03;
+    --warn-fg: #fcd34d;
+    --focus: #60a5fa;
+    --glass-bg: rgb(15 23 42 / 0.7);
+    --glass-border: rgb(241 245 249 / 0.14);
+    --glass-solid: #0b1220;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-control: var(--control);
+  --color-fg: var(--fg);
+  --color-muted: var(--fg-muted);
+  --color-brand: var(--brand);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-fg: var(--brand-soft-fg);
+  --color-link: var(--link);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-fg: var(--danger-fg);
+  --color-success-bg: var(--success-bg);
+  --color-success-fg: var(--success-fg);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-fg: var(--warn-fg);
+  --color-accent-fill: var(--accent-fill);
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+a {
+  color: var(--link);
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/*
+ * Liquid Glass is used ONLY for the navigation/controls layer (sidebar, bottom tab bar, top bar).
+ * Content cards stay opaque. Solid fallbacks: no backdrop-filter support, and reduced transparency.
+ */
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-color: var(--glass-border);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: var(--glass-solid);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
