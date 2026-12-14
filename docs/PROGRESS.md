@@ -576,7 +576,7 @@ None. Nothing paid was provisioned.
 
 ## Phase 10 — Operations expansion (free, in-app) and commercial deferrals
 
-**Status:** **In progress, not complete.** Built in WIP commits. Vera's review fixes are being applied. Vera's UI review and Quinn's full verification are pending. There is no final commit yet. · **Date:** 2026-12-14 · **Owner scope decision:** "Free in-app features" only ($0, no outside services).
+**Status:** **Complete locally; not deployed.** Built in WIP commits, then review fixes (Vera: four passes, final verdict GO for Phase 10), Quinn's verification and bug fix, and Kai's final run on the final code. The Phase 10 work is in the feature-branch history and lands on main as a fast-forward; see `git log` on main for the Phase 10 commit. · **Date:** 2026-12-14 · **Owner scope decision:** "Free in-app features" only ($0, no outside services).
 
 ### Completed
 - **Scope (ADR-017, Accepted).** Five areas, all inside the existing Netlify and Supabase free stack: maintenance work orders, inventory with an append-only stock ledger, staff shifts, a deterministic occupancy forecast (a pickup-average model, labelled as an estimate), and fixed analytics reports. No new secret, environment variable, external host or paid resource was added. Source: [DECISIONS.md](DECISIONS.md) ADR-017.
@@ -585,7 +585,10 @@ None. Nothing paid was provisioned.
 - **Hotel-agent tools.** `supabase/migrations/20261220000002_hotel_agent_ops_tools.sql`. The catalogue grew from 21 to 33 tools, of which 16 are write tools, and every write needs human approval. Max, Ivo, Sam, Rhea and Ada moved from limited to active. Echo checked `hotel-agents/registry.json`: 12 active and 3 limited (Grace, Nyx, Cyrus). Rules: [AI_AGENTS.md](AI_AGENTS.md) "Phase 10 operations tools".
 - **Screens.** `/maintenance`, `/inventory`, `/shifts` and `/reports`, in `src/routes/{Maintenance,Inventory,Shifts,Reports}.tsx`. The data layer is `src/lib/opsExpansion.ts`, which calls the RPCs directly, so these screens do not need the Functions host.
 - **Architecture record.** ADR-017 was amended after implementation (Rowan), so it matches the migration. ARCHITECTURE §10 was added ([ARCHITECTURE.md](ARCHITECTURE.md)).
-- **Documentation (Echo).** `ROADMAP.md` (Phase 10 row), `ASSIGNMENT_CHECKLIST.md` (rows 20, 21, 36–38, 42, 43; new rows 44 and 45), `DEMO_SCRIPT.md` (Section 9a, Phase 10 demo, with the timing table kept at 15:00; stale agent counts corrected), `DEMONSTRATION_CHECKLIST.md` (rows 24 and 25), `COLLABORATION.md` (Phase 10 section), and the `docs/README.md` index.
+- **Documentation (Echo).** `ROADMAP.md` (Phase 10 row), `ASSIGNMENT_CHECKLIST.md` (rows 20, 21, 36–38, 42, 43; new rows 44 and 45), `DEMO_SCRIPT.md` (Section 9a, Phase 10 demo, with the timing table kept at 15:00; stale agent counts corrected), `DEMONSTRATION_CHECKLIST.md` (rows 24 and 25), `COLLABORATION.md` (Phase 10 section), and the `docs/README.md` index. In the final pass (2026-12-14) every placeholder for a final result was replaced with the final run's result, and the Phase 10 status was set to complete locally.
+- **Review rounds and fixes (Vera, four passes).** First pass: GO with conditions (0 critical, high or medium; lows P10-L1 to L6; info P10-I1). Re-review: GO with conditions (fixes hold; the Phase 10 UI is clean; new lows P10-F1 to F3). Final re-check: GO with conditions (new lows P10-R1 regression and P10-R2). Final check of migration `20261220000005`: **GO for Phase 10**; residuals N1 (low, documented) and N2 (info, fails closed). The findings, the fixes and the residual limits are logged in [SECURITY.md](SECURITY.md) "Phase 10 findings and status". This report summarises them and does not repeat the table.
+- **Quinn's verification and bug fix.** Quinn's verification wave found that a table scroll region could not be reached by keyboard. Quinn fixed it. Kai merged the nested scroll regions on `/reports` into one region. Quinn's mobile and role specs (`e2e/operations-expansion.mobile.spec.ts`, `e2e/operations-roles.spec.ts`) joined the suite.
+- **Final run.** Kai ran every suite on the final code (local stack, live AI off, Claude and GitHub mocked). The results are in "Tests" below.
 
 ### Files
 - Changed in the Phase 10 commits: 56 paths, from `git diff --name-only 80c6aac HEAD` (checked 2026-12-14). The full list is in that command's output. Main groups:
@@ -594,7 +597,12 @@ None. Nothing paid was provisioned.
   - **Tests:** `supabase/tests/41_operations_expansion.sql`, `supabase/tests/42_hotel_agent_ops_tools.sql`, `e2e/operations-expansion.spec.ts`, `src/routes/OperationsScreens.test.tsx`, `src/lib/opsExpansion.test.ts`, `src/components/ops.test.tsx`, `netlify/lib/hotelAgents/hotelAgents.test.ts`, `src/routes/HotelAgents.test.tsx`.
   - **Agents:** `hotel-agents/registry.json`, `hotel-agents/tools.json`, `hotel-agents/prompts/{analytics,inventory,maintenance,revenue,staff-management}.md`, `knowledge/hotel/{analytics,inventory,maintenance,revenue,staff-management}/`, `netlify/generated/hotel-agents.json`, `netlify/lib/hotelAgents/{tools,validate}.ts`, `scripts/validate_hotel_agents.py`.
   - **App:** `src/router.tsx`, `src/components/{AppShell,OpsFields,ProposalArgs}.tsx`, `src/lib/{opsExpansion,opErrors,roles,proposalArgs,safeUrl}.ts`, `src/routes/{Maintenance,Inventory,Shifts,Reports,HotelAgents,AgentsConsole}.tsx`. `AgentsConsole.tsx` is in the console area, so it is in Vera's review scope.
-- Other engineers may still be committing to `src/**` and `supabase/**`, so the file list can change until the final commit.
+- **New files in the review-fix and verification rounds** (existence checked by Echo with `ls` on 2026-12-14):
+  - Migrations: `supabase/migrations/20261220000003_phase10_review_fixes.sql`, `20261220000004_phase10_rereview_fixes.sql`, `20261220000005_phase10_final_fixes.sql`.
+  - SQL tests: `supabase/tests/43_phase10_review_fixes.sql`, `44_phase10_rereview_fixes.sql`, `45_phase10_final_fixes.sql`.
+  - Browser tests: `e2e/operations-expansion.mobile.spec.ts`, `e2e/operations-roles.spec.ts`.
+  - App: `src/components/ProposalArgs.tsx` and `src/lib/proposalArgs.ts` (human-readable approval-card arguments, with labels for free text), `src/lib/safeUrl.ts` (https guard for console links).
+- **Commit state (Echo's check, 2026-12-14).** At the start of Echo's pass, migration `20261220000005` and test `45` were untracked, test `44` was modified, and `docs/SECURITY.md`, `docs/AI_AGENTS.md`, `docs/DATABASE.md` and `scripts/validate_hotel_agents.py` were modified. At a later check, WIP commit `088848b` contains all of them (`git show --stat 088848b`), and the only uncommitted changes were the Phase 10 documentation files listed under "Commits". Echo has not committed.
 
 ### Agents, waves and handoffs
 The commit messages do not name agents. The agent assignments below come from the orchestrator's brief, not from the repository.
@@ -603,40 +611,60 @@ The commit messages do not name agents. The agent assignments below come from th
 |---|---|---|---|
 | 1 | **Rowan**, **Ellis** | Rowan: ADR-017/018, commercial research, ARCHITECTURE §10 (`47a4d1f`, `6a8f5a2`). Ellis: operations migration and 41 SQL checks (`d88f998`) | Rowan reconciled ADR-017 with the migration as built |
 | 2 (two tasks in parallel) | **Alex** (both tasks, per the brief) | Operations screens (`510f412`); hotel-agent operations tools, migration 42 and 131 SQL checks (`6f837dd`); interim UI and tool edits (`5c558a2`, labelled incomplete) | → Vera (review); → Quinn (verification, pending) |
-| Review | **Vera** | Backend and agent-tool review: GO with conditions | Fixes for L1–L5 and I1 in progress; L6 is a documented limitation |
-| Integration | not recorded | Review fixes and docs (`d04fe67`, labelled incomplete) | → Echo (documentation check) |
-| Docs | **Echo** | This report and the documentation listed under Completed | → Kai |
+| Review 1 | **Vera** | First pass: backend, agent tools, approval rules: GO with conditions | → fix waves |
+| Fix waves (after review 1, and after each later review) | Alex (full-stack-engineer): server fixes in migrations `20261220000003` to `05` and tests 43–45, and the approval-card UI fix; Kai: Reject button driven by `can_reject`, `safeHttpsUrl` console-link guard, single scroll region on `/reports` | Argument-aware approvers, reserved idempotency-key prefix, card-number guard in SQL and TypeScript, plain-text and human-readable approval card, UUID handling, reject authorization (SECURITY.md) | → Vera re-review |
+| Reviews 2–4 | **Vera** | Re-review; final re-check; final check of migration `20261220000005` | GO for Phase 10 after review 4 (residuals N1 and N2 documented) |
+| Verification | **Quinn** | Verification wave: browser specs (mobile and role specs added); found a keyboard-focus bug in a table scroll region and fixed it | → Kai (integration) |
+| Integration | **Kai** | Merged the nested scroll regions on `/reports` into one region; ran the final verification on the final code; recorded the results | → Echo (documentation check) |
+| Docs | **Echo** | This report, the documentation listed under Completed, and the final replacement of every placeholder for a final result | → Kai |
 
-Fix owners for L1–L5 and I1 are not named in the repository or in the brief. Kai to confirm.
+Fix-wave owners confirmed by Kai: three server fix waves by Alex (after Vera's first review, re-review and final re-check), one UI fix wave by Alex (approval card), and small UI changes by Kai. Earlier WIP commits (`d04fe67`, `5c558a2`) are labelled incomplete in their messages; they are the record of the work in progress before these waves.
 
 ### Peer reviews
-- **Vera, backend and agent tools: GO with conditions.** No critical, high or medium findings. The findings are L1–L6 and I1 (as stated in the brief).
-  - **Fixes in progress** (the brief's list): argument-aware approvers; a reserved idempotency-key prefix; a stronger card-number guard in SQL and TypeScript; a card-number guard on proposals; plain-text rendering and a human-readable approval card. The brief does not map each fix to L1–L5 or I1, so that mapping is unverified.
-  - **L6 (guest personal data in free text): open**, a documented limitation (see Known limitations).
-  - **Not in the record:** Vera's Phase 10 findings are not yet in the [SECURITY.md](SECURITY.md) review log (checked by Echo). The SECURITY.md item named L6 is a Phase 4–7 finding with a different meaning. Log the Phase 10 findings under a Phase 10 heading.
-- **Vera, UI review: pending.**
-- **Quinn, full verification: pending.**
-- **Echo, documentation review: this report.** Validator outputs are below.
+- **Vera, four passes: GO for Phase 10.** The findings, fixes and residual limits are logged in [SECURITY.md](SECURITY.md) "Phase 10 findings and status". This report summarises them and does not repeat the table.
+  1. **First pass** (backend, agent tools, approval rules): GO with conditions. 0 critical, 0 high, 0 medium; six low (P10-L1 to L6) and one info (P10-I1). Rolled-back probes confirmed tenant isolation of every new RPC, private helpers not client-callable, the append-only stock ledger (including TRUNCATE), unit costs hidden from housekeeping, and pinned agent arguments.
+  2. **Re-review** (fixes for L1–L5 and I1, and the Phase 10 UI): GO with conditions. The fixes hold, and the UI is clean (plain-text rendering, no costs for housekeeping, role gating matches the database). New lows P10-F1 to F3; info P10-Ia to Ic.
+  3. **Final re-check** (F1–F3, Ib, Ic): GO with conditions. New low P10-R1 (a regression from F2) and P10-R2; info P10-I-1.
+  4. **Final check of migration `20261220000005`** (R1, R2, I-1): **GO for Phase 10**. Residuals: N1 (low, documented) and N2 (info, fails closed).
+  - **L6** (guest details in free text) is an accepted, documented limitation (ADR-017, point 5; see Known limitations). The Phase 10 IDs carry a `P10-` prefix, so they do not clash with the Phases 4–7 item L6.
+- **Quinn, verification wave and bug fix.** Quinn's verification found that a table scroll region could not be reached by keyboard, and fixed it. Kai then merged the nested scroll regions on `/reports` into one region. The final run is under Tests.
+- **Echo, documentation review.** This report, the checklist, the demo script, the demonstration checklist, the roadmap and the collaboration summary were updated and checked. Validator outputs are below.
 
-### Tests
-| Suite | Result | Status |
+### Tests (final run by Kai, 2026-12-14, on the final code)
+Conditions: local Supabase stack, live AI off, Claude and GitHub mocked.
+
+| Suite | Command | Result |
 |---|---|---|
-| `supabase/tests/41_operations_expansion.sql` | 294 checks (reported in commit `d88f998`) | Final run after the Vera fixes: **TBD (final verification)** |
-| `supabase/tests/42_hotel_agent_ops_tools.sql` | 131 checks (reported in commit `6f837dd`) | Final run: **TBD (final verification)** |
-| SQL suite (`bash supabase/tests/run.sh`) | Phase 8 recorded 17 files and 688 checks; Phase 10 adds files 41 and 42 | Final run: **TBD (final verification)** |
-| `e2e/operations-expansion.spec.ts` | 5 tests, reported as 5 passed at Wave 2, after axe fixes | Final run: **TBD (final verification)** |
-| Vitest (`npx vitest run`) | Phase 9 recorded 523 passed | Final run: **TBD (final verification)** |
-| Playwright e2e, PWA, type check, build, knowledge examples | Phase 8 and 9 recorded results | Final run: **TBD (final verification)** |
-| `python3 scripts/validate_hotel_agents.py` | OK. Output below (Echo, 2026-12-14) | Run by Echo |
-| `python3 scripts/validate_docs.py` | Output below (Echo, 2026-12-14) | Run by Echo |
-| `python3 scripts/check_required_files.py` | Output below (Echo, 2026-12-14) | Run by Echo |
-| Secret scan | Not run. Echo makes no commit, and CLAUDE.md requires the scan before every commit | Required before the final commit |
+| SQL suite (real local Postgres, RLS) | `npx supabase db reset`, then `bash supabase/tests/run.sh` | **22 files passed, 0 failed; 1,371 checks** |
+| ↳ `41_operations_expansion.sql` | (part of the SQL suite) | 314 checks |
+| ↳ `42_hotel_agent_ops_tools.sql` | (part of the SQL suite) | 133 checks |
+| ↳ `43_phase10_review_fixes.sql` | (part of the SQL suite) | 131 checks |
+| ↳ `44_phase10_rereview_fixes.sql` | (part of the SQL suite) | 63 checks |
+| ↳ `45_phase10_final_fixes.sql` | (part of the SQL suite) | 42 checks |
+| Unit and component tests | `npx vitest run` | **30 files, 596 passed** |
+| Type check and build | `npm run typecheck`, `npm run build` | type check clean; build OK |
+| End-to-end, real local stack (Chromium desktop, Pixel 7) | `npx playwright test --trace off` | **48 passed, 1 skipped of 49** (the skip is the redirect to Google). Includes `e2e/operations-expansion.spec.ts` (desktop), `e2e/operations-expansion.mobile.spec.ts` (Pixel 7: no horizontal overflow, buttons at least 44 px, axe) and `e2e/operations-roles.spec.ts` (housekeeping and front desk, real stack) |
+| PWA | `npx playwright test -c playwright.pwa.config.ts --trace off` | **14 passed**. One earlier attempt failed to start its web server, probably because the port was still held by the previous suite; the rerun passed 14/14 |
+| Demo | `npx playwright test -c playwright.demo.config.ts --trace off` | **12 passed**. One earlier run stopped after 3 during concurrent database activity; the rerun passed 12/12 |
+| Live: `live-me.mts` | `node --experimental-strip-types --env-file=.env.local netlify/tests/live-me.mts` | PASSED |
+| Live: `live-hotel-agents.mts` | (same pattern) | **ALL PASSED**, 21 checks, mocked Claude. It does not exercise the Phase 10 tools |
+| Live: `live-dev-console.mts` | (same pattern) | PASSED (Claude and GitHub mocked) |
+| Live: `live-weather.mts` | `NODE_USE_ENV_PROXY=1 node --experimental-strip-types netlify/tests/live-weather.mts` | PASSED against the real Open-Meteo API |
+| Live: `live-weather-e2e.mts` | (same pattern) | **First run FAILED (8 checks); immediate rerun PASSED all checks.** Transient; cause not verified. The same pattern was seen in Phase 9 |
+| Knowledge examples | `python3 scripts/run_knowledge_examples.py` | 31 passed, 0 failed, 5 not executable (documentation-only). Run by Quinn earlier on 2026-12-14; not re-run after the final security fixes, which do not touch the examples |
+| Agent team | `python3 scripts/validate_agents.py` | OK |
+| Skills matrix | `python3 scripts/build_skills_matrix.py --check` | matrix up to date |
+| Hotel agents | `python3 scripts/validate_hotel_agents.py` | OK: 15 agents, 33 tools (16 write), 38 example cases |
+| Hotel agent registry | (reported by Kai; command not recorded in this report) | up to date |
+| Netlify and CSP rules | `python3 scripts/check_netlify_toml.py` | 31 passed, 0 failed |
+| Docs and required files | `python3 scripts/validate_docs.py`, `python3 scripts/check_required_files.py` | 0 broken internal links; 44/44 required paths (output below) |
+| Secret scan | `git add -A && python3 knowledge/security-engineer/examples/02-secret-scan/secret_scan.py` | **0 findings** (Kai, 2026-12-14). Repeat it before the commit: the documentation changed after that run |
 
-`netlify.toml` is not in the Phase 10 diff, so `check_netlify_toml.py` was not re-run for this report.
+Not verified: the hosted site and any deployment; real Claude calls, including the Phase 10 tools; Safari and iPhone; concurrent stock races; deleting a property that has stock history (the append-only ledger probably blocks the cascade, untested); the forecast's accuracy. No Phase 10 screenshots exist.
 
 ### Commits
-- **Phase 10 final commit: TBD (final verification).** Echo does not commit. This report is uncommitted.
-- WIP commits on branch `claude/wizardly-newton-irlke2`, oldest first. Push to GitHub was **not verified** by Echo.
+- **Phase 10 commit:** see `git log` on main for the Phase 10 commit. The Phase 10 work is in the feature-branch history (`claude/wizardly-newton-irlke2`) and lands on main as a fast-forward. This report records no hash.
+- WIP commits on `claude/wizardly-newton-irlke2`, oldest first. They are the record of the work in progress, before the review fixes were verified; each message is as written in git.
   - `47a4d1f` ADR-017/018, commercial research, DB layer in progress
   - `d88f998` operations expansion DB layer (migration and 294 SQL checks)
   - `6a8f5a2` reconcile ADR-017 and ARCHITECTURE §10 with the built migration
@@ -644,8 +672,17 @@ Fix owners for L1–L5 and I1 are not named in the repository or in the brief. K
   - `5c558a2` in-progress UI and hotel-agent tool edits (incomplete)
   - `510f412` operations screens (maintenance, inventory, shifts, reports)
   - `d04fe67` in-progress review fixes and docs (incomplete)
-  - `5563b41` human-readable proposal args, https guard for console links. This commit landed while the report was being written. It is the HEAD at the last check (2026-12-14). Other commits may have landed since.
-- **Uncommitted at the last check (not reviewed by Echo):** `supabase/migrations/20261220000003_phase10_review_fixes.sql` (new) and `supabase/tests/42_hotel_agent_ops_tools.sql` (modified). They appear to belong to the Vera fix work. Their tests are not in the numbers above.
+  - `5563b41` human-readable proposal args, https guard for console links
+  - `2722917` draft phase report, roadmap, checklist, demo and collaboration docs; review-fix migration in progress
+  - `4b7fc49` progress note fix; review fixes in progress
+  - `66ca15a` review fixes L1–L4, I1 (argument-aware approvers, reserved proposal keys, card guard)
+  - `9b3a9e0` docs sync for card guard, example count and ADR-003 note
+  - `76a28df` in-progress QA tests and re-review fixes (incomplete)
+  - `ea4d932` QA mobile and role e2e specs, extra SQL checks, single scroll region for report tables
+  - `1c73ad7` re-review fixes F1–F3 (migration 0004, 63 SQL checks)
+  - `1835ad1` security log for Phase 10 reviews; final fixes in progress
+  - `088848b` final fixes R1, R2, I-1 (migration 0005, 42 SQL checks); security log final status
+- **Push to GitHub: not verified by Echo.** In this clone, the remote-tracking ref `origin/main` is `80c6aac` (Phase 9). `git merge-base --is-ancestor origin/main HEAD` succeeds. This is a local check, not a GitHub API check.
 
 ### Deployment
 None. Nothing is deployed. The Phase 8 owner actions are still outstanding. Phase 10 adds no new provisioned service.
@@ -657,7 +694,8 @@ None. Nothing is deployed. The Phase 8 owner actions are still outstanding. Phas
 - **Staff labels.** The screens show `Role ·1234`, built from the last four characters of the user id (`src/lib/opsExpansion.ts`). Co-workers' profiles are not readable, so names cannot be shown until the owner decides on a directory.
 - **L6 is open.** The free-text fields (work-order title, description and resolution note, shift note, movement note) can still hold guest details. The digit-run guard catches card-like numbers only. The database cannot prove that free text is free of personal data. This is enforced by UI guidance and review (ADR-017, point 5).
 - **Agents** can only propose writes. They cannot clear a work-order assignee, create inventory items or record unit costs. Rhea and Ada have no write or rate tool. Model-supplied user ids come from earlier tool results or from the user (DATABASE.md, "Limits that remain").
-- **Not verified:** the hosted site; any real Claude call for the Phase 10 tools; the final SQL, e2e and unit counts after the Vera fixes; the forecast's accuracy.
+- **Card-number detection is heuristic.** Residual cases are listed in [SECURITY.md](SECURITY.md) "Phase 10 findings and status" (P10-L3 and N1).
+- **Not verified:** the hosted site and any deployment; any real Claude call, including the Phase 10 tools; Safari and iPhone; concurrent stock races; deleting a property that has stock history (untested; the append-only ledger probably blocks the cascade); the forecast's accuracy. The final SQL, e2e and unit counts are verified (Tests above).
 - **Owner-side work** is unchanged: interview screenshots, and the Phase 8 hosted setup.
 
 ### Decisions
@@ -671,7 +709,8 @@ None. Nothing is deployed. The Phase 8 owner actions are still outstanding. Phas
 1. Decide on the member-directory RPC (staff names) or keep the short ids.
 2. Phase 8 hosted setup is still outstanding. A hosted demo of Phase 10 needs it.
 3. For ADR-018: decide whether any part is pursued. Each needs accounts, costs, legal terms and a merchant-of-record decision. None is approved.
-4. Rehearse DEMO_SCRIPT Section 9a once Phase 10 is final.
+4. Rehearse DEMO_SCRIPT Section 9a. The segment is verified locally; the rehearsal has not been done.
+5. Capture screenshots of the four operations screens (DEMONSTRATION_CHECKLIST rows 24–25). None exists yet.
 
 ### Validator output (Echo, 2026-12-14)
 
@@ -692,6 +731,6 @@ OK — all hotel agent checks passed                                          (e
 Echo did not run the external link check (`--external`). The 5 external links are unverified.
 
 ### Next phase
-- **Phase 10 completion (Kai):** verify the Vera fixes and log the Phase 10 findings in SECURITY.md; Vera's UI review; Quinn's full verification (SQL 41 and 42, the e2e spec, Vitest, Playwright, PWA, type check, build, knowledge examples); replace every **TBD (final verification)** with a real result; run the secret scan; make the final commit; Echo's final documentation check before that commit.
+- **Phase 10 commit (Kai):** Vera's findings are logged in SECURITY.md; the final verification run, the placeholder replacements and Echo's documentation check are done (this report). Before the commit: review the diff, run the secret scan again (the documentation changed after the run recorded above), and commit on the feature branch. Fast-forwarding main needs the owner's authorization.
 - **Commercial parts (ADR-018):** no phase is scheduled. Each waits for owner approval and for the research blockers to be cleared.
 - ROADMAP has no phase after Phase 10.

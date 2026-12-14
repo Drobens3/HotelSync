@@ -1,6 +1,6 @@
 # University Demonstration — Presenter Script (12–15 minutes)
 
-**Owner:** Echo (documentation-validator) · **Prepared:** 2026-12-14 (Phase 9; Section 9a for Phase 10 added, Phase 10 in progress) · **Requirement numbers** refer to [ASSIGNMENT_CHECKLIST.md](ASSIGNMENT_CHECKLIST.md).
+**Owner:** Echo (documentation-validator) · **Prepared:** 2026-12-14 (Phase 9; Section 9a for Phase 10 added and verified locally on 2026-12-14; Phase 10 complete locally, not deployed) · **Requirement numbers** refer to [ASSIGNMENT_CHECKLIST.md](ASSIGNMENT_CHECKLIST.md).
 
 **Sources checked while writing:** [PROGRESS.md](PROGRESS.md) (phase reports, test tables), [DECISIONS.md](DECISIONS.md), [SECURITY.md](SECURITY.md), [DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md), [AGENT_CONSOLE.md](AGENT_CONSOLE.md), [AI_AGENTS.md](AI_AGENTS.md), [DEPLOYMENT.md](DEPLOYMENT.md), [INTERVIEWS.md](INTERVIEWS.md), [expert-roster.md](expert-roster.md), and the repository files named below. Every file path and count in this script was checked against the repository on 2026-12-14.
 
@@ -20,7 +20,7 @@ Read this before you present. The honest position on 2026-12-14 is:
 | Open-Meteo weather | **Live call verified** against the real API. The in-app card needs a Functions host (see Section 4) | PROGRESS Phases 4–7 and 8 (live tests PASSED) |
 | Google sign-in | **Not verified end to end.** The redirect to Google is skipped locally | PROGRESS Phase 3 |
 | Real iPhone or Android install | **Not verified.** Owner task | [DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md) items 20–21 |
-| Phase 10 operations screens (work orders, inventory, shifts, forecast, reports) and their agent tools | **Built locally; not final.** Vera's UI review and Quinn's verification are pending, and the final test numbers are **TBD (final verification)**. Staff are shown as a role and a short id, not by name (owner decision pending) | [PROGRESS.md](PROGRESS.md) Phase 10, [DECISIONS.md](DECISIONS.md) ADR-017 |
+| Phase 10 operations screens (work orders, inventory, shifts, forecast, reports) and their agent tools | **Complete locally; not deployed.** Vera's final verdict is GO for Phase 10 and Quinn's final run is recorded (22 SQL files, 1,371 checks; Playwright 48 passed, 1 skipped). Staff are shown as a role and a short id, not by name (owner decision pending) | [PROGRESS.md](PROGRESS.md) Phase 10, [DECISIONS.md](DECISIONS.md) ADR-017 |
 | Payments, subscriptions, channel integrations | **Not built, deliberately deferred** (owner scope: free in-app only). Do not present them as features | [DECISIONS.md](DECISIONS.md) ADR-018 (Proposed) |
 | Interview screenshots | **Owner's task.** The answers are saved as Markdown | [INTERVIEWS.md](INTERVIEWS.md), `docs/evidence/interviews/` |
 
@@ -202,13 +202,13 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 
 **Say:** "This is the day-to-day front desk. Money is stored as whole minor units in an append-only ledger. Check-out cannot happen with a balance, and housekeeping never sees guest identities."
 
-**Plan B:** The end-to-end file `e2e/operations.spec.ts` covers the same chain: reservation, assignment, check-in, folio, refused card number, payment, check-out and housekeeping without guest access. It is part of the **40 passed, 1 skipped** result in [PROGRESS.md](PROGRESS.md) Phase 4–7 and Phase 8 (`[RECORDED]`). Quinn's `e2e/demo.spec.ts` and `playwright.demo.config.ts` were present as **uncommitted** files when this script was checked. They have no recorded run in [PROGRESS.md](PROGRESS.md) yet, so do not cite them as passing.
+**Plan B:** The end-to-end file `e2e/operations.spec.ts` covers the same chain: reservation, assignment, check-in, folio, refused card number, payment, check-out and housekeeping without guest access. It is part of the **40 passed, 1 skipped** result in [PROGRESS.md](PROGRESS.md) Phase 4–7 and Phase 8 (`[RECORDED]`). The demo suite `e2e/demo.spec.ts` (run with `playwright.demo.config.ts`) passed **12 of 12** in the Phase 10 final run (Kai, 2026-12-14, local stack, live AI off). It is a local run; the hosted run waits on Phase 8.
 
 ---
 
 ## 9a. Section 7A — Phase 10 operations: work orders, inventory, shifts, forecast, reports (0:45)
 
-**Proves:** 1 (application, extended), 38 (hotel operations agents, with the Phase 10 tools). **Status:** built locally. Vera's UI review and Quinn's verification are pending, so present this segment as in progress until [PROGRESS.md](PROGRESS.md) Phase 10 is final.
+**Proves:** 1 (application, extended), 38 (hotel operations agents, with the Phase 10 tools). **Status:** complete locally, not deployed. Vera's final verdict is GO and Quinn's final run is recorded ([PROGRESS.md](PROGRESS.md) Phase 10). Present it as a local demonstration; the hosted run waits on Phase 8.
 
 **Show** (`[LOCAL]`: these screens call the Supabase RPCs directly through `src/lib/opsExpansion.ts`, so `npm run dev` is enough. Sign in as an owner or manager.)
 1. `/maintenance`: report a work order for a room, assign it to a member and move it to "in progress". Resolving or cancelling a work order does **not** return the room to service. A person does that on the Rooms screen. `[LOCAL]`
@@ -219,9 +219,9 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 
 **Say:** "These four operations areas use the same database, row-level security and audited stored procedures as the rest of the app. They need no new service and no paid resource. An agent can only propose a write, and a person approves it. The forecast is a simple, explainable estimate. We have not validated it against real bookings."
 
-**Plan B (recorded, not final):**
-- `supabase/tests/41_operations_expansion.sql` (294 checks reported in its WIP commit) and `supabase/tests/42_hotel_agent_ops_tools.sql` (131 checks reported in its WIP commit). Final run: **TBD (final verification)**.
-- `e2e/operations-expansion.spec.ts`: 5 tests, reported as passed at Wave 2. Final run: **TBD (final verification)**.
+**Plan B (recorded, final run 2026-12-14, Kai):**
+- SQL: `supabase/tests/41_operations_expansion.sql` **314 checks**, `42_hotel_agent_ops_tools.sql` **133**, `43_phase10_review_fixes.sql` **131**, `44_phase10_rereview_fixes.sql` **63**, `45_phase10_final_fixes.sql` **42**. The whole SQL suite: 22 files, 1,371 checks, 0 failed.
+- `e2e/operations-expansion.spec.ts` (desktop), `e2e/operations-expansion.mobile.spec.ts` (Pixel 7: no overflow, buttons at least 44 px, axe) and `e2e/operations-roles.spec.ts` (housekeeping and front desk on the real stack): passed in the full Playwright run, **48 passed, 1 skipped of 49**.
 - The rules are in [DATABASE.md](DATABASE.md) "Operations expansion", [AI_AGENTS.md](AI_AGENTS.md) "Phase 10 operations tools" and [ARCHITECTURE.md](ARCHITECTURE.md) §10.
 
 **Limits to say out loud:** no hosted run; no real Claude call for the Phase 10 tools; the forecast is unvalidated; no screenshots of these screens exist yet (DEMONSTRATION_CHECKLIST rows 24–25); payments, subscriptions and channel integrations are deferred (ADR-018).
@@ -248,7 +248,7 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 4. Guest text is wrapped as untrusted data, and prompts forbid card numbers and revealing the system prompt.
 5. Spend is reserved before every call and capped (Section 9).
 
-**Plan B (recorded, mocked):** `netlify/tests/live-hotel-agents.mts` **21/21 PASS** against the real local database with **mocked Claude**. It covers prompt injection, a wrong hash, a replay refused with 409, and the live switch off (503, no Claude call) (PROGRESS Phase 8). That run predates the Phase 10 tools, which have not been run through it (**TBD (final verification)**). Real Claude replies have **not** been tested. Say that the agents' conversational answers are unverified until the owner sets the key.
+**Plan B (recorded, mocked):** `netlify/tests/live-hotel-agents.mts` **21/21 PASS** against the real local database with **mocked Claude**. It covers prompt injection, a wrong hash, a replay refused with 409, and the live switch off (503, no Claude call) (PROGRESS Phase 8). That run predates the Phase 10 tools and does not exercise them (not verified against the Phase 10 tools; the Phase 10 SQL tests in `42_hotel_agent_ops_tools.sql` cover their database side). Real Claude replies have **not** been tested. Say that the agents' conversational answers are unverified until the owner sets the key.
 
 **Accuracy note (Phase 10, checked 2026-12-14):** the catalogue has **33 tools, 16 of them write tools** (`hotel-agents/tools.json`). Seven agents have no write tool (Morgan, Cleo, Cora, Rhea, Grace, Ada, Cyrus). Twelve agents are `active` and three are `limited` (Grace, Nyx, Cyrus) in `hotel-agents/registry.json`. `python3 scripts/validate_hotel_agents.py` reports the same counts: 15 agents, 33 tools, 16 write. The registry's `status_note` for each limited agent says what it cannot do yet (for example, Nyx has no day close). Say that "limited" means the agent is advisory or read-only in those areas.
 
@@ -270,7 +270,7 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 
 **Say:** "Tenant isolation is enforced in the database and in the API, not only in the screens. AI is off until the owner switches it on, and every call is reserved against a signed daily cap before it starts."
 
-**Plan B:** [SECURITY.md](SECURITY.md) has the control table and the review log. The SQL test results are recorded as **688 checks in 17 files** (PROGRESS Phase 8).
+**Plan B:** [SECURITY.md](SECURITY.md) has the control table and the review log. The SQL test results are recorded as **688 checks in 17 files** (PROGRESS Phase 8) and **1,371 checks in 22 files** (PROGRESS Phase 10 final run).
 
 **Limits to say out loud:** RLS and the caps are tested locally, not on the hosted project (SECURITY.md "Not yet tested"). Vault on a hosted project is not verified. Concurrency of the caps was reviewed by reading code, not load-tested.
 
@@ -296,13 +296,13 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 **Proves:** 10 (worked examples), 34 (browser testing), 35 (mobile emulation), 36 (security testing).
 
 **Show** (run a command only if it is quick; otherwise show the recorded results)
-- `npm test` (Vitest, mocked Supabase and Claude): recorded **522 passed** (25 files).
+- `npm test` (Vitest, mocked Supabase and Claude): recorded **596 passed** (30 files; Phase 10 final run).
 - `npm run typecheck` and `npm run build`: recorded clean and built.
-- `bash supabase/tests/run.sh`: recorded **17 files, 688 checks**.
-- `npx playwright test --trace off`: recorded **40 passed, 1 skipped**. The skip is the Google redirect.
-- `python3 scripts/check_netlify_toml.py`: recorded **30 passed, 0 failed**. Re-run on 2026-12-14 by Echo.
-- `python3 scripts/validate_docs.py` and `python3 scripts/check_required_files.py`: 0 broken links; 44/44 required paths.
-- Phase 10 SQL files `41_operations_expansion.sql` and `42_hotel_agent_ops_tools.sql` are new in the suite: their final run is **TBD (final verification)**. The `688 checks` figure above is the Phase 8 result and does not include them.
+- `bash supabase/tests/run.sh` (after `npx supabase db reset`): recorded **22 files, 1,371 checks, 0 failed** (Phase 10 final run).
+- `npx playwright test --trace off`: recorded **48 passed, 1 skipped of 49** (Phase 10 final run). The skip is the Google redirect.
+- `python3 scripts/check_netlify_toml.py`: recorded **31 passed, 0 failed**. Re-run on 2026-12-14 by Echo.
+- `python3 scripts/validate_docs.py` and `python3 scripts/check_required_files.py`: 0 broken links; 44/44 required paths. Re-run on 2026-12-14 by Echo.
+- Phase 10 SQL files `41_operations_expansion.sql` (314 checks), `42_hotel_agent_ops_tools.sql` (133), `43_phase10_review_fixes.sql` (131), `44_phase10_rereview_fixes.sql` (63) and `45_phase10_final_fixes.sql` (42) are in the 1,371-check run above. The `688 checks` figure (Phase 8, 17 files) is the subset of files 01–15, 21 and 31.
 
 **Say:** "Every number is from a recorded run. The one skipped browser test is the real Google sign-in, which needs the owner's Google credentials."
 
