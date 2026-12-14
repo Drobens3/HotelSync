@@ -19,6 +19,7 @@ export interface ToolCtx {
   organizationId: string;
   property: PropertyCtx;
   proposalSha256?: string;
+  proposalId?: string;
 }
 
 /** An error whose message is safe to show to the model and the user. */
@@ -46,18 +47,19 @@ export const sha256Hex = (s: string): string => createHash("sha256").update(s).d
 
 /**
  * Maps tools.json `rpc_args` to named RPC parameters.
- *   "$ctx.property_id" | "$ctx.organization_id" | "$ctx.proposal_sha256" -> injected by the server
+ *   "$ctx.property_id" | "$ctx.organization_id" | "$ctx.proposal_sha256" | "$ctx.proposal_id" -> injected by the server
+ *   (money postings use the unique proposal id as idempotency key: two identical proposals are two postings)
  *   "<input name>"                                                         -> the validated input (omitted when absent)
  *   boolean/number literal                                                 -> fixed value the model can never change
  *   null                                                                   -> never passed
  */
-export function buildRpcParams(tool: ToolDef, args: Record<string, unknown>, ctx: { propertyId: string; organizationId: string; proposalSha256?: string }): Record<string, unknown> {
+export function buildRpcParams(tool: ToolDef, args: Record<string, unknown>, ctx: { propertyId: string; organizationId: string; proposalSha256?: string; proposalId?: string }): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [param, src] of Object.entries(tool.rpc_args ?? {})) {
     if (src === null) continue;
     if (typeof src === "string" && src.startsWith("$ctx.")) {
       const key = src.slice(5);
-      const v = key === "property_id" ? ctx.propertyId : key === "organization_id" ? ctx.organizationId : key === "proposal_sha256" ? ctx.proposalSha256 : undefined;
+      const v = key === "property_id" ? ctx.propertyId : key === "organization_id" ? ctx.organizationId : key === "proposal_sha256" ? ctx.proposalSha256 : key === "proposal_id" && ctx.proposalId ? `hotel-proposal:${ctx.proposalId}` : undefined;
       if (v === undefined) throw new ToolError("Missing server context for the action.");
       out[param] = v;
     } else if (typeof src === "string") {
@@ -226,7 +228,7 @@ export async function executeReadTool(tool: ToolDef, a: Record<string, unknown>,
 export async function executeWriteRpc(tool: ToolDef, args: Record<string, unknown>, ctx: ToolCtx): Promise<unknown> {
   if (tool.kind !== "write" || !tool.rpc) throw new ToolError("This action cannot be executed.");
   const fn = tool.rpc.replace(/^public\./, "");
-  const { data, error } = await ctx.supabase.rpc(fn, buildRpcParams(tool, args, { propertyId: ctx.property.id, organizationId: ctx.organizationId, proposalSha256: ctx.proposalSha256 }));
+  const { data, error } = await ctx.supabase.rpc(fn, buildRpcParams(tool, args, { propertyId: ctx.property.id, organizationId: ctx.organizationId, proposalSha256: ctx.proposalSha256, proposalId: ctx.proposalId }));
   if (error) throw new ToolError(safeDbMessage(error));
   return data;
 }

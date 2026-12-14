@@ -24,18 +24,33 @@ Owner: Vera (security-engineer). The Phase 3 baseline was reviewed on 2026-12-14
 |---|---|---|---|
 | 2026-12-14 | Vera | Phase 3: DB, RLS, functions, CSP, SPA auth, secrets | Approved with conditions: 0 critical, 0 high, 3 medium, 5 low/info |
 | 2026-12-14 | Vera | Re-review of the fixes for those findings | **GO for Phase 3.** 6 of 8 resolved. #1 is partly resolved (a client still chooses `total_minor` on insert; this moves to the Phase 4 pricing RPC). #3 waits on the owner. No regressions. One new low finding: the `audit_logs` foreign key blocks deleting an organization |
+| 2026-12-14 | Vera | Phases 4–7: workflow RPCs, folios, PII lockdown, Development Agent Console, hotel-agent runtime, frontend guards | **GO with conditions.** 0 critical, 0 high, 5 medium, 8 low/info. Verified OK: RLS on every table, definer `search_path`, no anon grants, guest data hidden from housekeeping/viewer, append-only ledgers, both approval flows, the forbidden-path allow-list, no service-role key. Fixes and open decisions: see below |
+
+### Phases 4–7 findings and status
+| # | Finding | Status |
+|---|---|---|
+| M1 | Two identical agent charges or payments shared an idempotency key, so the second was skipped but reported "Done" | **Fixed:** the key is the unique proposal id (`tools.json`, `tools.ts`). Live check: two identical approved charges give 2 ledger entries |
+| M2 | Any member could record a fake 100 USD usage row and use up the organization's AI budget | **Mitigated, not fixed** (migration `20261218000001`): each record is limited to 0.50 USD, 200k input / 4096 output tokens and a cost consistent with those tokens; 60 records per user per 10 minutes. A member can still add plausible fake usage within those limits, and every row carries their user id. The full fix (server-signed usage recording) **needs an owner/architect decision** |
+| M3 | Housekeeping and viewer could read audit details (reasons, amounts) | **Fixed:** `audit_logs` is readable only by roles that may read guest data. SQL tests 11 and 14 |
+| M4 | No platform-wide AI cap or per-user rate limit; the budget check is not atomic | **Owner decision.** Recommended: set a spend limit in the Anthropic Console; consider a global cap |
+| M5 | The console allow-list includes executable TSX, so a human reading the diff is the only control | **Owner decision.** Options: allow only `.md`/`.json`, or reject TSX that uses `fetch`, auth or external URLs; tighten CSP `img-src` |
+| L1 | Messages were stored as non-PII even after guest text or guest-data tools were used | **Fixed** (`handlers.ts`, unit tests) |
+| L2 | Housekeeping could move a dirty room to inspected through an inspect task | **Fixed** (migration `20261218000001`, SQL test 14) |
+| L3 | `*_API_URL` test overrides are honoured in production | Open (Finn). Needs write access to Netlify env, which already holds the secrets |
+| L4 | Pending proposals can store unknown arg keys (execution rejects them) | Open, low |
+| L5 | Dev console repository file content is not defanged inside its data tag | Open (Nova) |
+| L6 | Users can write records attributed to themselves (assistant messages, tool-call audit) | Open, low; attributed to the caller |
+| L7 | `GITHUB_BRANCH` defaults to `main` | Owner sets it explicitly in Netlify |
+| L8 | A model-written commit title could contain newlines (fake trailers) | **Fixed:** the title is reduced to one line, 120 characters at most |
 
 ## Open items
 - **Before the first hosted deploy:**
   - Apply the auth hardening to the hosted Supabase project (DEPLOYMENT.md §4).
   - Pin the CSP `connect-src` to the project ref.
 - **Before a member-management UI:** add an invitation/accept flow. Today an owner can add any existing user id without that user's consent.
-- **Phase 4:**
-  - An audited price-change RPC.
-  - Server-computed reservation totals. Today a front_desk user can choose `total_minor` when inserting a reservation (medium, carried over from #1).
-  - Decide how audit records are retained before any organization-delete feature is built (low).
-  - A folio ledger with append-only postings.
-- **Guest PII (ADR-014, decided by the owner):** housekeeping and viewer roles must not see guest PII. Database enforcement is being added in Phase 4.
+- **Phase 4 (done):** server-computed reservation totals (clients lost INSERT/UPDATE on reservations) and an append-only folio ledger. Still open: an audited price-change RPC, and how audit records are retained before any organization-delete feature is built (low).
+- **Guest PII (ADR-014, decided by the owner):** housekeeping and viewer roles must not see guest PII. This is enforced in the database (Phase 4) and the audit log (Vera M3).
+- **Phases 4–7 review:** owner decisions on M2 (full fix), M4 and M5; open lows L3–L7 (table above).
 - **Not yet tested:**
   - real Google login;
   - WebKit/Safari;

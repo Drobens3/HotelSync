@@ -148,10 +148,12 @@ describe("validation and RPC parameter mapping", () => {
     expect(validateToolInput(t("find_guest"), { query: "a" }).ok).toBe(false);
   });
   it("injects $ctx values, fixes literals and skips nulls", () => {
-    const ctx = { propertyId: PROP_A, organizationId: ORG_A, proposalSha256: "f".repeat(64) };
+    const ctx = { propertyId: PROP_A, organizationId: ORG_A, proposalSha256: "f".repeat(64), proposalId: "p-123" };
     expect(buildRpcParams(t("check_in"), { reservation_id: RES }, ctx)).toEqual({ p_reservation_id: RES, p_override: false });
     expect(buildRpcParams(t("check_out"), { reservation_id: RES }, ctx)).toEqual({ p_reservation_id: RES, p_allow_balance: false });
-    expect(buildRpcParams(t("post_charge"), { folio_id: RES, category: "spa", amount_minor: 5, description: "xx" }, ctx)).toMatchObject({ p_idempotency_key: "f".repeat(64) });
+    expect(buildRpcParams(t("post_charge"), { folio_id: RES, category: "spa", amount_minor: 5, description: "xx" }, ctx)).toMatchObject({ p_idempotency_key: "hotel-proposal:p-123" });
+    // without a proposal id a money tool cannot run (no fallback to the args hash, which repeats for identical proposals)
+    expect(() => buildRpcParams(t("record_payment"), { folio_id: RES, amount_minor: 5, method: "cash" }, { ...ctx, proposalId: undefined })).toThrow();
     const cr = buildRpcParams(t("create_reservation"), { guest_id: RES, room_type_id: RES, check_in: "2026-12-20", check_out: "2026-12-21", adults: 1 }, ctx);
     expect(cr.p_property_id).toBe(PROP_A);
     expect("p_guest" in cr).toBe(false);
@@ -362,6 +364,19 @@ describe("POST /api/hotel-agents/chat: tool loop", () => {
     expect(stored.p_content.text).toBe("Please summarise");
   });
 
+  it("marks stored messages as PII when guest text is present (Vera L1), and not otherwise", async () => {
+    mock.queue.push(textReply("noted"));
+    await chat({ message: "Please summarise", guest_message: "I am Jane, room 101" });
+    const flags = callsOf("add_hotel_agent_message").map((c) => [(c.params as { p_role: string }).p_role, (c.params as { p_contains_pii: boolean }).p_contains_pii]);
+    expect(flags).toEqual([["user", true], ["assistant", true]]);
+  });
+
+  it("a turn without guest text or guest-data tools stores messages as non-PII", async () => {
+    mock.queue.push(textReply("All good"));
+    await chat({ message: "How busy are we?" });
+    expect(callsOf("add_hotel_agent_message").map((c) => (c.params as { p_contains_pii: boolean }).p_contains_pii)).toEqual([false, false]);
+  });
+
   it("stops after the maximum number of tool rounds (1 call + 5 rounds)", async () => {
     for (let i = 0; i < 10; i++) mock.queue.push(toolReply("list_rooms", {}, `t${i}`));
     const body = await (await chat({})).json();
@@ -405,12 +420,12 @@ describe("proposals: approve / reject", () => {
     expect(rpcNames().indexOf("approve_hotel_proposal")).toBeLessThan(rpcNames().indexOf("check_in"));
   });
 
-  it("money tools use the proposal hash as the idempotency key", async () => {
+  it("money tools use the unique proposal id as the idempotency key (Vera M1)", async () => {
     st.rpc.approve_hotel_proposal = () => ({ data: row({ tool: "post_charge", args: { folio_id: RES, category: "spa", amount_minor: 1250, description: "Spa" } }), error: null });
     st.rpc.post_charge = () => ({ data: "entry", error: null });
     st.rpc.mark_hotel_proposal_result = () => ({ data: row({ status: "executed" }), error: null });
     await act("approve");
-    expect(callsOf("post_charge")[0].params).toEqual({ p_folio_id: RES, p_amount_minor: 1250, p_description: "Spa", p_category: "spa", p_idempotency_key: sha });
+    expect(callsOf("post_charge")[0].params).toEqual({ p_folio_id: RES, p_amount_minor: 1250, p_description: "Spa", p_category: "spa", p_idempotency_key: `hotel-proposal:${PROPOSAL}` });
   });
 
   it("wrong sha: the database refuses, we return 409 and NOTHING is executed", async () => {

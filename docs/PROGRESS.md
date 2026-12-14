@@ -293,7 +293,11 @@ These were real project subagents.
 Usage-limit interruptions happened twice. The work in progress at those points was committed as **WIP** (`05c3449`, `d5bf508`, `b6255c0`, `0bd18f9`, `b3c1162`), because a repository hook requires pushed work. The verified state is in the commits that follow.
 
 ### Peer reviews
-- **Vera (Phases 4–7):** see the section added below once her review has run.
+- **Vera (Phases 4–7): GO with conditions.** 0 critical, 0 high, 5 medium, 8 low/info ([SECURITY.md](SECURITY.md)).
+  - **Fixed by Kai:** M1 (identical money proposals), M3 (audit log hidden from housekeeping/viewer), L1 (PII flag), L2 (inspect task), L8 (commit title).
+  - **Mitigated:** M2 (bounds and a rate limit on usage recording).
+  - **Owner decisions:** the full M2 fix, M4 and M5.
+  - **Also found by Vera:** SQL test 13 counted guests across the whole table, so it failed when other test runs left data behind. It now counts only its own organization.
 - **Validators:** `validate_hotel_agents.py` checks every tool's `rpc_args` against the SQL function signatures. The console's path allow-list is unit-tested with the forbidden categories from CLAUDE.md: workflows, auth, the allow-list itself and others.
 - **Corrections Kai made to agent work:**
   - ADR-004 script and path names.
@@ -305,12 +309,12 @@ Usage-limit interruptions happened twice. The work in progress at those points w
 ### Tests (run by Kai, 2026-12-14, after all fixes)
 | Suite | Command | Result |
 |---|---|---|
-| SQL tests (real local Postgres + RLS) | `npx supabase db reset && bash supabase/tests/run.sh` | **15/15 files passed** (653 checks; files 08–13, 21 and 31 are new) |
-| Unit and component tests (API/Supabase mocked) | `npx vitest run` | **295 passed** (21 files) |
+| SQL tests (real local Postgres + RLS) | `npx supabase db reset && bash supabase/tests/run.sh` | **16/16 files passed** (665 checks; files 08–14, 21 and 31 are new) |
+| Unit and component tests (API/Supabase mocked) | `npx vitest run` | **297 passed** (21 files) |
 | Type check / build | `npm run typecheck` · `npm run build` | clean · built |
 | End-to-end, real local stack (Chromium desktop + Pixel 7) | `npx playwright test --trace off` | **40 passed, 1 skipped** (Google redirect, as before; includes axe checks of the public How It Works and Resources pages). Includes `operations.spec.ts`: reservation → assign → check-in → folio → refused card number → payment → check-out → housekeeping role without guest access |
 | PWA, real Chromium (desktop + Pixel 7) | `npx playwright test -c playwright.pwa.config.ts --trace off` | **14 passed**. One assertion was fixed: it flagged the hashed `vendor-supabase-*.js` library chunk as a "Supabase" response |
-| Hotel agents, live (real local Supabase, **mocked Claude**) | `node --experimental-strip-types --env-file=.env.local netlify/tests/live-hotel-agents.mts` | **16/16 PASS**: role-filtered list; housekeeping refused the billing agent before any Claude call; injected tool not offered and no proposal; wrong hash and replay refused (409); approval executes; non-member gets 404 |
+| Hotel agents, live (real local Supabase, **mocked Claude**) | `node --experimental-strip-types --env-file=.env.local netlify/tests/live-hotel-agents.mts` | **18/18 PASS**: role-filtered list; two identical approved charges give 2 ledger entries (M1); housekeeping refused the billing agent before any Claude call; injected tool not offered and no proposal; wrong hash and replay refused (409); approval executes; non-member gets 404 |
 | Dev console, live (real local Supabase, **mocked Claude + GitHub**) | `…/live-dev-console.mts` | **PASSED** |
 | Weather, live (**real Open-Meteo**) | `NODE_USE_ENV_PROXY=1 node --experimental-strip-types netlify/tests/live-weather.mts`, `live-weather-e2e.mts` | **PASSED** |
 | `/api/me`, live | `live-me.mts` | **PASSED** |

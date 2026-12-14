@@ -34,7 +34,10 @@ select public.complete_housekeeping_task((:'co'::jsonb ->> 'housekeeping_task_id
 select t.q_eq('task done with completion data', $$select status || '/' || (completed_by = t.u(4))::text || '/' || (completed_at is not null)::text from public.housekeeping_tasks$$, 'done/true/true');
 select t.q_eq('room clean after the clean task is completed', $$select status from public.rooms where id = t.u(120)$$, 'clean');
 select t.throws('complete twice refused', format($$select public.complete_housekeeping_task(%L)$$, (:'co'::jsonb ->> 'housekeeping_task_id')), 'task is already completed');
+select t.q_eq('housekeeping cannot read the audit log (Vera M3)', $$select count(*)::text from public.audit_logs$$, '0');
+select t.as_admin();
 select t.q_eq('task completion audited', $$select count(*)::text from public.audit_logs where action = 'housekeeping.task_completed'$$, '1');
+select t.as_user(t.u(4));
 
 -- update_room_status: housekeeping may only go dirty -> clean -> inspected.
 select t.as_admin();
@@ -46,7 +49,9 @@ select t.throws('housekeeping cannot mark available', $$select public.update_roo
 select t.eq('dirty -> clean by housekeeping', public.update_room_status(t.u(121), 'clean'), 'clean');
 select t.eq('clean -> inspected by housekeeping', public.update_room_status(t.u(121), 'inspected'), 'inspected');
 select t.throws('housekeeping cannot reopen an inspected room', $$select public.update_room_status(t.u(121), 'dirty')$$, 'insufficient privileges');
+select t.as_admin();
 select t.q_eq('status change audited', $$select details ->> 'from' || '>' || (details ->> 'to') from public.audit_logs where action = 'room.status_changed' and details ->> 'to' = 'inspected'$$, 'clean>inspected');
+select t.as_user(t.u(4));
 select t.throws('invalid status refused', $$select public.update_room_status(t.u(121), 'sleeping')$$, 'invalid room status');
 select t.throws('occupied cannot be set by hand', $$select public.update_room_status(t.u(121), 'occupied')$$, 'invalid room status');
 select t.throws('unknown room', $$select public.update_room_status(t.u(999), 'clean')$$, 'room not found');

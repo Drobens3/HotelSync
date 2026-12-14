@@ -931,7 +931,8 @@
         "organization_id",
         "property_id",
         "user_jwt",
-        "proposal_sha256"
+        "proposal_sha256",
+        "proposal_id"
       ],
       "input_schema": {
         "type": "object",
@@ -986,7 +987,7 @@
         "p_amount_minor": "amount_minor",
         "p_description": "description",
         "p_category": "category",
-        "p_idempotency_key": "$ctx.proposal_sha256"
+        "p_idempotency_key": "$ctx.proposal_id"
       }
     },
     {
@@ -1014,7 +1015,8 @@
         "organization_id",
         "property_id",
         "user_jwt",
-        "proposal_sha256"
+        "proposal_sha256",
+        "proposal_id"
       ],
       "input_schema": {
         "type": "object",
@@ -1067,7 +1069,7 @@
         "p_amount_minor": "amount_minor",
         "p_method": "method",
         "p_reference": "reference",
-        "p_idempotency_key": "$ctx.proposal_sha256"
+        "p_idempotency_key": "$ctx.proposal_id"
       }
     },
     {

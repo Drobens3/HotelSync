@@ -122,6 +122,20 @@ try {
   const replay = await act(hk.token, p.id, "approve", { sha256: p.args_sha256 });
   check("second approval (replay) is refused", replay.status >= 400 && replay.status < 500, `${replay.status}`);
 
+  // 5b. Vera M1: two separate but identical charge proposals must post TWO ledger entries (idempotency key = proposal id).
+  const folioId = psql(`select f.id from public.folios f where f.organization_id = '${orgId}' and f.status = 'open' order by f.id limit 1`);
+  const desc = `Water ${randomBytes(3).toString("hex")}`;
+  const charge = { folio_id: folioId, category: "minibar", amount_minor: 500, description: desc };
+  const made: { id: string; args_sha256: string }[] = [];
+  for (let i = 0; i < 2; i++) {
+    mock.queue.push(toolReply("post_charge", charge), textReply("Proposed the charge."));
+    const r = await body(await postChat(owner.token, { organization_id: orgId, property_id: propertyId, agent_id: "billing", message: "Charge one water" }));
+    made.push(r.proposals?.[0]);
+  }
+  check("identical charges give two proposals with the same args hash", !!made[0] && !!made[1] && made[0].id !== made[1].id && made[0].args_sha256 === made[1].args_sha256);
+  for (const m of made) await act(owner.token, m.id, "approve", { sha256: m.args_sha256 });
+  check("both approved charges are posted (2 ledger entries)", psql(`select count(*) from public.folio_entries where folio_id = '${folioId}' and description = '${desc}'`) === "2");
+
   // 6. Tenant isolation: another org's user sees no proposals.
   const pl = await body(await get(plist, `/api/hotel-agents/proposals?organization_id=${orgId}`, owner.token));
   check("owner lists the executed proposal", (pl.proposals ?? []).some((x: { id: string; status: string }) => x.id === p.id && x.status === "executed"));

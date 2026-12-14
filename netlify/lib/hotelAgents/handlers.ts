@@ -126,6 +126,8 @@ interface ChatState {
   conversationId: string;
   allowed: ToolDef[];
   requestId: string;
+  /** Set when guest text or a guest-data tool result entered this turn (Vera L1): later replies are then PII too. */
+  piiTouched: boolean;
 }
 interface ProposalOut {
   id: string; tool: string; args: Record<string, unknown>; args_sha256: string; summary: string; status: string; expires_at: string;
@@ -194,6 +196,7 @@ async function runToolUse(s: ChatState, block: { id: string; name: string; input
     const data = capResult(await executeReadTool(tool, args, { supabase: s.supabase, organizationId: s.orgId, property: s.property }));
     await audit("ok", args);
     const text = wrapToolResult(tool.name, data);
+    if (tool.exposes_pii) s.piiTouched = true;
     await addMessage(s, "tool", { name: tool.name, status: "ok", result: text.slice(0, 4000) }, tool.exposes_pii);
     return result(text);
   } catch (err) {
@@ -250,13 +253,13 @@ export async function handleChat(req: Request, requestId: string): Promise<Respo
   }
 
   const allowed = toolsFor(agent, role);
-  const s: ChatState = { supabase, userId, role, orgId, property, agent, conversationId, allowed, requestId };
+  const s: ChatState = { supabase, userId, role, orgId, property, agent, conversationId, allowed, requestId, piiTouched: !!guestMessage };
 
   // The staff member's own text is trusted as theirs; text that originates from a GUEST is wrapped as untrusted data.
   const userText = guestMessage
     ? `${message}\n\n<untrusted_user_message>\n${defang(guestMessage)}\n</untrusted_user_message>`
     : message;
-  await addMessage(s, "user", { text: message, ...(guestMessage ? { guest_message: guestMessage } : {}) });
+  await addMessage(s, "user", { text: message, ...(guestMessage ? { guest_message: guestMessage } : {}) }, s.piiTouched);
 
   const messages: Msg[] = [];
   for (const m of history) {
@@ -305,7 +308,7 @@ export async function handleChat(req: Request, requestId: string): Promise<Respo
   }
   if (budgetStop) reply = reply || "I stopped because the daily AI budget for hotel agents was reached.";
   if (!reply) reply = proposals.length > 0 ? "I created the proposal(s) below. Please review and approve or reject them." : "(The agent returned no text.)";
-  await addMessage(s, "assistant", { text: reply, proposal_ids: proposals.map((p) => p.id) });
+  await addMessage(s, "assistant", { text: reply, proposal_ids: proposals.map((p) => p.id) }, s.piiTouched);
 
   return json(200, {
     conversation_id: conversationId,
@@ -371,7 +374,7 @@ export async function handleProposalAction(req: Request, requestId: string, id: 
   if (!v.ok) return finish("failed", { message: `The stored proposal is no longer valid: ${v.message}` });
   try {
     const property = await loadProperty(supabase, String(row.organization_id), String(row.property_id));
-    const data = await executeWriteRpc(tool, v.value, { supabase, organizationId: String(row.organization_id), property, proposalSha256: String(row.args_sha256) });
+    const data = await executeWriteRpc(tool, v.value, { supabase, organizationId: String(row.organization_id), property, proposalSha256: String(row.args_sha256), proposalId: String(row.id) });
     return await finish("executed", { message: "Done.", data: data ?? null });
   } catch (err) {
     if (!(err instanceof ToolError)) console.error(`[${requestId}] execution failed: ${err instanceof Error ? err.name : "?"}`);

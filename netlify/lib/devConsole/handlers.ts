@@ -371,7 +371,9 @@ async function commitApproved(gh: GitHubClient, cfg: GitHubConfig, p: CanonicalP
   const entries = [];
   for (const f of p.files) entries.push({ path: f.path, sha: await gh.createBlob(f.content) });
   const tree = await gh.createTree(baseTree, entries);
-  const message = `${p.title}\n\nDevelopment Agent Console proposal ${meta.id}\nAgent: ${p.agent_id}\nProposal-SHA256: ${meta.sha256}\nApproved-by: ${meta.approver}\nBase-commit: ${p.base_commit_sha}`;
+  // Vera L8: one line, no control characters, so a model-written title cannot add fake trailer lines.
+  const safeTitle = p.title.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 120) || "Development Agent Console change";
+  const message = `${safeTitle}\n\nDevelopment Agent Console proposal ${meta.id}\nAgent: ${p.agent_id}\nProposal-SHA256: ${meta.sha256}\nApproved-by: ${meta.approver}\nBase-commit: ${p.base_commit_sha}`;
   const commit = await gh.createCommit(message, tree, head);
   try {
     await gh.updateRef(commit.sha);

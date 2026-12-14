@@ -47,5 +47,5 @@ select t.q_eq('housekeeping sees 0 reservations', $$select count(*)::text from p
 select t.q_eq('housekeeping sees 0 folios', $$select count(*)::text from public.folios$$, '0');
 select t.q_eq('housekeeping sees stays through room_stays (182)', $$select count(*)::text from public.room_stays$$, '182');
 select t.as_admin();
-select t.q_eq('demo has 40 guests for the owner', $$select count(*)::text from public.guests$$, '40');
+select t.q_eq('demo has 40 guests for the owner', format($$select count(*)::text from public.guests where organization_id = %L$$, :'org'), '40');
 rollback;

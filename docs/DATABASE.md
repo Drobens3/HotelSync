@@ -67,7 +67,7 @@ All policies are `to authenticated`, helpers wrapped in `(select private.…)`. 
 | **room_stays** (view, no guest/money columns) | S | S | S | S | S | S |
 | folios, folio_entries, folio_summary (view), reservation_history | S | S | S | S | - | - |
 | housekeeping_tasks | S | S | S | S | S | S |
-| audit_logs | S | S | S | S | S | S |
+| audit_logs | S | S | S | S | **-** | **-** (migration `20261218000001`, Vera M3) |
 | ai_usage | S (org rows) | S (org rows) | S (org rows) | S (org rows) | S (org rows) | S (org rows); super_admin also S on `dev` rows |
 
 Writes: there is **no client INSERT/UPDATE on `reservations`, `rooms.status`, `folios`, `folio_entries`, `housekeeping_tasks`, `reservation_history`, `ai_usage`**. Everything goes through the RPCs below, so pricing, state transitions, folio postings, history and audit rows cannot be bypassed. (Phase 4 also removed the client UPDATE on reservations and rooms that Phase 3 had granted.)
