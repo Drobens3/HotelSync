@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { friendlyError, safeReturnPath, validateEmail, validateOnboarding, validatePassword, validateSignUp } from "./validation";
+import { authCallbackMessage, friendlyError, safeReturnPath, validateEmail, validateOnboarding, validatePassword, validateSignUp } from "./validation";
 
 describe("validatePassword", () => {
   it.each([
@@ -36,7 +36,7 @@ describe("validateSignUp / validateOnboarding", () => {
 
 describe("safeReturnPath", () => {
   it("allows same-origin app paths", () => expect(safeReturnPath("/rooms?x=1")).toBe("/rooms?x=1"));
-  it.each(["//evil.com", "https://evil.com", "/\\evil", "javascript:alert(1)", "/login", "/auth/callback", "", null, undefined])("rejects %s", (p) =>
+  it.each(["//evil.com", "//evil.example", "/\\evil.example", "/\\/evil.example", "/\t/evil.example", "https://evil.com", "/\\evil", "javascript:alert(1)", "/login", "/auth/callback", "", null, undefined])("rejects %s", (p) =>
     expect(safeReturnPath(p as string)).toBeNull(),
   );
 });
@@ -45,4 +45,18 @@ describe("friendlyError", () => {
   it("maps the 3-organization limit", () => expect(friendlyError({ message: "You have reached the maximum of 3 organizations" })).toMatch(/at most 3 organizations/));
   it("maps invalid credentials", () => expect(friendlyError({ message: "Invalid login credentials" })).toBe("Email or password is incorrect."));
   it("never leaks unknown internals", () => expect(friendlyError(new Error("PGRST301 at /usr/src/stack.js:12"))).toBe("Something went wrong. Please try again."));
+});
+
+describe("friendlyError fixed messages", () => {
+  it("maps invalid timezone to fixed text", () => expect(friendlyError({ message: "invalid timezone: <b>x</b>" })).toBe("That time zone is not valid. Please choose one from the list."));
+  it("does not echo password messages", () => expect(friendlyError({ message: "Password contains <script>" })).not.toMatch(/script/));
+});
+
+describe("authCallbackMessage", () => {
+  it("maps access_denied", () => expect(authCallbackMessage("access_denied")).toMatch(/cancelled/));
+  it("maps otp_expired", () => expect(authCallbackMessage("otp_expired")).toMatch(/expired/));
+  it("uses a generic message for unknown or hostile codes", () => {
+    expect(authCallbackMessage("Call 555-0100 to verify your account")).toBe("Sign-in failed. Please try again.");
+    expect(authCallbackMessage(null)).toBe("Sign-in failed. Please try again.");
+  });
 });

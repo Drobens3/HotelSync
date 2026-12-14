@@ -88,7 +88,28 @@ export function friendlyError(err: unknown, fallback = "Something went wrong. Pl
   if (/email not confirmed/i.test(msg)) return "Confirm your email first: open the link we sent you, then sign in.";
   if (/rate limit|too many/i.test(msg)) return "Too many attempts. Please wait a few minutes and try again.";
   if (/failed to fetch|networkerror|load failed/i.test(msg)) return "Cannot reach the server. Check your connection and try again.";
-  if (/password/i.test(msg) && msg.length < 160) return msg;
+  if (/invalid timezone/i.test(msg)) return "That time zone is not valid. Please choose one from the list.";
+  if (/password/i.test(msg)) return "That password is not accepted. Use at least 8 characters, with letters and numbers.";
   if (/already registered|already been registered/i.test(msg)) return "An account with this email already exists. Try signing in.";
   return fallback;
+}
+
+const CALLBACK_GENERIC = "Sign-in failed. Please try again.";
+
+/**
+ * Map an OAuth/email-link error code from the callback URL to fixed text.
+ * URL text (error_description) is attacker-controllable and is never rendered.
+ */
+export function authCallbackMessage(code: string | null | undefined): string {
+  switch ((code ?? "").toLowerCase()) {
+    case "access_denied":
+      return "Sign-in was cancelled or the link is no longer valid. Please try again.";
+    case "otp_expired":
+      return "This link has expired. Please request a new one.";
+    case "server_error":
+    case "temporarily_unavailable":
+      return "Sign-in is temporarily unavailable. Please try again in a few minutes.";
+    default:
+      return CALLBACK_GENERIC;
+  }
 }

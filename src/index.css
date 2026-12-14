@@ -96,8 +96,12 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
-a {
-  color: var(--link);
+@layer base {
+  a {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 }
 :focus-visible {
   outline: 3px solid var(--focus);

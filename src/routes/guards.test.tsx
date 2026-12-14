@@ -27,8 +27,8 @@ const base = {
 const signedIn = { ...base, user: { id: "u1", email: "a@example.com" }, profile: { id: "u1", display_name: "Ada", platform_role: "user" } };
 const member = { ...signedIn, memberships: [membership], allProperties: [property], properties: [property], selectedOrg: membership, selectedProperty: property };
 
-function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
+function renderAt(path: string, locState?: unknown) {
+  const router = createMemoryRouter(routes, { initialEntries: [{ pathname: path, state: locState }] });
   render(<RouterProvider router={router} />);
   return router;
 }
@@ -68,6 +68,20 @@ describe("route guards", () => {
   it("signed-in user at /login goes to /dashboard", async () => {
     state = member;
     const router = renderAt("/login");
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/dashboard");
+  });
+
+  it("signed-in user at /login with a valid return path goes there", async () => {
+    state = member;
+    const router = renderAt("/login", { from: "/rooms" });
+    expect(await screen.findByRole("heading", { name: "Rooms" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/rooms");
+  });
+
+  it.each(["//evil.example", "/\\evil.example", "https://evil.example", 42])("ignores hostile return path %j and goes to /dashboard", async (from) => {
+    state = member;
+    const router = renderAt("/login", { from });
     expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/dashboard");
   });

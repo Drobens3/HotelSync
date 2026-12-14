@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { safeReturnPath } from "../lib/validation";
 import { Alert, Button, Loading } from "./ui";
 
 /*
@@ -57,7 +58,7 @@ export function PublicOnly() {
   if (auth.loading) return <Splash />;
   if (auth.user) {
     const from = (location.state as { from?: string } | null)?.from;
-    return <Navigate to={from && from.startsWith("/") ? from : "/dashboard"} replace />;
+    return <Navigate to={safeReturnPath(from) ?? "/dashboard"} replace />;
   }
   return <Outlet />;
 }

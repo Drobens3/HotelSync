@@ -6,7 +6,7 @@ import { Brand } from "./ui";
 export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-6 p-4 sm:p-6">
-      <Link to="/" className="self-center no-underline !text-fg" aria-label="HotelSync home">
+      <Link to="/" className="self-center no-underline !text-fg">
         <Brand />
       </Link>
       <div className="rounded-2xl border border-line bg-surface p-6 shadow-sm">

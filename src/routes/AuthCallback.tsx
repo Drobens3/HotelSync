@@ -5,7 +5,7 @@ import { Alert, Loading } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { takePostAuthPath } from "../lib/authFlow";
-import { friendlyError } from "../lib/validation";
+import { authCallbackMessage, friendlyError } from "../lib/validation";
 
 // A PKCE code is single-use. Memoize per code so React StrictMode's double effect cannot exchange twice.
 const exchanges = new Map<string, Promise<{ error: { message: string } | null }>>();
@@ -27,9 +27,9 @@ export default function AuthCallback() {
 
   useEffect(() => {
     const params = readParams();
-    const desc = params.get("error_description") ?? params.get("error");
-    if (desc) {
-      setError(desc.length < 200 ? desc.replace(/\+/g, " ") : "Sign-in failed. Please try again.");
+    // Show fixed text only; never render URL content (content-spoofing risk).
+    if (params.has("error") || params.has("error_code") || params.has("error_description")) {
+      setError(authCallbackMessage(params.get("error_code") ?? params.get("error")));
       return;
     }
     const code = params.get("code");
