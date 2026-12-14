@@ -1,195 +1,263 @@
-# HotelSync deployment guide
+# HotelSync deployment: owner checklist (free tiers only)
 
-Owner: Finn (netlify-engineer). Status: **written in Phase 3, extended for Phase 8 preparation on 2026-12-14. No deployment has been done.** No Netlify site, no hosted Supabase project and no Google OAuth client exist yet. Every step marked **[OWNER]** needs the project owner (account access, secrets or approval). Nothing here has been run against Netlify or hosted Supabase; the local tests are listed in section 9.
+Owner of this document: Finn (netlify-engineer). Rewritten 2026-12-14.
 
-Sources: https://docs.netlify.com/build/functions/configuration.md, https://docs.netlify.com/manage/routing/redirects/rewrites-proxies.md, `docs/research/netlify.md`, `docs/research/supabase.md`, `docs/ARCHITECTURE.md` sections 1, 2, 6, 8, ADR-011.
+**Status: nothing has been deployed.** No Netlify site, hosted Supabase project or Google OAuth client exists yet. Everything below was checked against the code, the local build and the vendors' documentation (retrieved 2026-12-14), but **no step has been run against real Netlify or hosted Supabase**. Section "What is not verified" at the end lists the gaps.
 
-## 1. What gets deployed
+**Cost: 0.** Netlify Free, Supabase Free, GitHub Free, Google Cloud OAuth client (free) and Open-Meteo (free, no key) are enough. The app runs with **AI off** (`AI_LIVE_ENABLED` unset): no Anthropic key, no signing secret, no spend. Live AI (step 13) and the GitHub token (step 14) are optional; step 13 is the only paid thing and is entirely your choice.
 
-- Static Vite SPA from `dist/` (`npm run build`).
-- Netlify Functions from `netlify/functions/` (`/api/health`, `/api/me`), bundled with esbuild, Node 22.
-- Configuration is in `netlify.toml` (build, SPA rewrite, security headers, cache rules).
+**Rules for this checklist.** Never paste a secret, password or token into Claude chat; enter them only in the dashboards named below. Do not buy credits, add-ons, a custom domain or a Pro plan. Do not run `supabase config push` or `supabase db reset --linked` against the hosted project. The full variable reference is [`docs/ENVIRONMENT.md`](ENVIRONMENT.md).
+
+Placeholders: `<project-ref>` = the 20-letter Supabase project reference; `<site>` = the Netlify project name you choose in step 5 (site URL `https://<site>.netlify.app`).
+
+---
+
+## Part 1. From zero to a verified live site
+
+### Step 1. Accounts and tools (about 10 minutes)
+
+1. **GitHub**: you already own `Drobens3/HotelSync`. The production branch is `main`. Merging the development branch into `main` needs your explicit go-ahead (it is the branch Netlify will deploy).
+2. **Supabase**: sign up at https://supabase.com. **Use the email address you will also use to sign up in HotelSync.** Reason: Supabase's built-in email service only delivers to addresses that belong to your Supabase organization's team ([Supabase SMTP docs, retrieved 2026-12-14](https://supabase.com/docs/guides/auth/auth-smtp.md)), so your own address works for the confirmation email and a stranger's does not.
+3. **Netlify**: sign up at https://app.netlify.com (log in with GitHub). Pick the **Free** plan. Do not enter payment details for add-ons.
+4. **Google Cloud** (only if you want the "Sign in with Google" button, step 7): a normal Google account is enough.
+5. **On your computer**: Node 22 or newer and git. In the repository root:
+
+```bash
+node --version          # must print v22 or higher
+git checkout main && git pull
+npm ci
+```
+
+### Step 2. Create the Supabase project
+
+1. Supabase dashboard > **New project**. Organization: your personal one. Name: `hotelsync`.
+2. **Database password**: click generate, store it in your password manager. You need it once in step 4. Never send it to chat.
+3. **Region**: choose one near you and your audience. Netlify Functions default to US East (Ohio, `cmh`), so US East is the lowest-latency pairing for the functions and is a reasonable default unless your audience is elsewhere ([Netlify functions configuration, retrieved 2026-12-14](https://docs.netlify.com/build/functions/configuration.md)).
+4. Plan: **Free**. The Free plan allows 2 active projects ([Supabase pricing, retrieved 2026-12-14](https://supabase.com/pricing)).
+5. When the project is ready, note (do not paste into chat):
+   - **Project ref**: Project Settings > General > Reference ID.
+   - **Project URL** `https://<project-ref>.supabase.co`.
+   - **Publishable key** `sb_publishable_...`: Project Settings > API Keys. Do **not** copy the secret key anywhere; this app never uses it.
+
+### Step 3. Pre-flight: database extensions
+
+Supabase dashboard > **Database > Extensions**. Make sure these are enabled (switch them on if they show as off; both are free):
+
+- `pgcrypto`: the signed-AI-usage migration calls `extensions.hmac(...)`, and no migration creates this extension itself.
+- `supabase_vault` (Vault): the same migration reads `vault.decrypted_secrets` when it is created, so the `vault` schema must exist.
+
+`btree_gist` is created by the first migration (`create extension if not exists btree_gist with schema extensions`); nothing to do. Supabase lists `btree_gist`, `pgcrypto` and Vault among its extensions ([extensions page](https://supabase.com/docs/guides/database/extensions), [Vault](https://supabase.com/docs/guides/database/vault.md), retrieved 2026-12-14); the documentation does not state a plan restriction for them. If `db push` in step 4 fails with a message about `vault` or `hmac`, come back here, enable the extension, and run `db push` again (it is safe to repeat; applied migrations are skipped).
+
+### Step 4. Link the project and apply the migrations
+
+The Supabase CLI is pinned in `package.json` (3.6.0), so `npx supabase` needs no global install. In CLI v3, `db push` targets the **local** database unless you pass `--remote`.
+
+```bash
+npx supabase login
+npx supabase link --project-ref <project-ref>
+npx supabase db push --remote --dry-run
+```
+
+`login` opens a browser. `link` asks for the database password from step 2. The dry run only prints the pending migrations (every file in `supabase/migrations/`, in name order, starting with `20261214000001_identity.sql`); read the list, then apply them:
+
+```bash
+npx supabase db push --remote
+```
+
+Confirm the prompt. Do **not** add `--include-seed`: `supabase/seed.sql` is local-only and contains no data, and the app does not depend on it. Demo data is created per hotel by the `create_organization(..., with_demo_data)` function that the migrations already contain (step 10). `db push` applies the seed only with `--include-seed` ([CLI reference](https://supabase.com/docs/reference/cli/introduction) and `npx supabase db push --help` on 3.6.0, 2026-12-14).
+
+Check: Supabase dashboard > **Database > Migrations** lists every migration, and **Table Editor** shows tables such as `organizations`, `properties`, `reservations` with the RLS badge on. Never change the hosted schema by hand; ship a new migration instead.
+
+### Step 5. Netlify: import from GitHub, set variables, deploy
+
+1. Netlify > **Add new project > Import an existing project > GitHub**. Authorize, select `Drobens3/HotelSync`.
+2. **Project name**: type the name you want (it becomes `https://<site>.netlify.app`).
+3. **Branch to deploy**: `main`. The build settings come from `netlify.toml`; the form should show build command `npm run build`, publish directory `dist`, functions directory `netlify/functions`. Do not change them.
+4. **Environment variables**: add these four **before** the first deploy. Leave "Contains secret values" **off** for all four (they are public by design and appear in the bundle; flagging them would make Netlify's secret scan fail the build, see `docs/ENVIRONMENT.md` section D).
+
+| Name | Value |
+|---|---|
+| `VITE_SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | the `sb_publishable_...` key |
+| `SUPABASE_URL` | same URL |
+| `SUPABASE_PUBLISHABLE_KEY` | same key |
+
+   Add nothing else. In particular leave `AI_LIVE_ENABLED` **unset** (AI stays off) and do not add `ANTHROPIC_API_KEY`.
+5. Click **Deploy**. If Netlify already started a build before you added the variables, wait for it, then **Deploys > Trigger deploy > Deploy project** (that costs 15 more credits; you have 300 per month).
+6. Wait until the deploy shows **Published** (build log ends successfully). If the log says the build failed, open it and fix the first error; the usual cause is a missing or malformed `VITE_SUPABASE_URL` (the build requires `https://<20 letters>.supabase.co`).
+7. Leave deploy previews off (Project configuration > Build & deploy > Continuous deployment) so unreviewed branches never build with live variables. This is a safety choice, not a saving: deploy previews and branch deploys are not metered ([Netlify credit-based plans, retrieved 2026-12-14](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans.md)).
+8. Keep Netlify's standard secret scanning on (default). Do not set `SECRETS_SCAN_ENABLED=false`.
+
+Quick check now (before any Supabase setting): open `https://<site>.netlify.app`. The landing page must load. Then:
+
+```bash
+curl -sS https://<site>.netlify.app/api/health
+```
+
+Expected JSON: `{"ok":true,"service":"hotelsync","time":"..."}`. **If you get HTML instead**, the SPA fallback is shadowing the function; stop and report it (this exact precedence is documented only indirectly, see "What is not verified").
+
+### Step 6. Supabase Auth: URLs and sign-in rules
+
+Supabase dashboard > **Authentication > URL Configuration** ([redirect URL docs](https://supabase.com/docs/guides/auth/redirect-urls.md)):
+
+- **Site URL**: `https://<site>.netlify.app`
+- **Redirect URLs**: add exactly `https://<site>.netlify.app/auth/callback`. Do not add wildcards or localhost entries (the app always returns to `${origin}/auth/callback`, `src/lib/authFlow.ts`).
+
+Then **Authentication > Sign In / Providers > Email** (the menu label has changed between dashboard versions; the Email provider settings are what you want; [password docs](https://supabase.com/docs/guides/auth/password-security.md)). The hosted defaults are weaker than the local config, and the browser check alone is not enforcement, so set:
+
+- **Confirm email**: on.
+- **Minimum password length**: 10.
+- **Password requirements**: lowercase, uppercase and digits (same as `password_requirements = "lower_upper_letters_digits"` in `supabase/config.jsonc`).
+- **Secure password change** and **Secure email change** (double confirmation): on.
+
+Do not use `supabase config push` for this: the local `config.jsonc` has `site_url` `127.0.0.1`, localhost redirect URLs and Google switched on with dummy env secrets, and a push would overwrite the hosted values. Leaked-password protection is Pro-only and is not needed.
+
+### Step 7. Google sign-in (optional; skip if email/password is enough)
+
+1. https://console.cloud.google.com > create a project (free). **Google Auth Platform**: set **Branding**, **Audience**, and under **Data Access (Scopes)** make sure `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile` are present ([Supabase Google guide, retrieved 2026-12-14](https://supabase.com/docs/guides/auth/social-login/auth-google.md)).
+2. **Clients > Create client > Web application**.
+   - Authorized JavaScript origin: `https://<site>.netlify.app` (no path).
+   - Authorized redirect URI: copy it from Supabase dashboard > **Authentication > Sign In / Providers > Google** (it is `https://<project-ref>.supabase.co/auth/v1/callback`).
+3. Copy the Client ID and Client Secret **only into the Supabase Google provider page**, switch the provider on and save. They never go into Netlify, the repo or chat.
+4. If the Audience is "Testing", add your own Google account as a test user. Publishing the app to production mode is not required for a demo.
+
+### Step 8. First sign-up (this creates your account)
+
+1. Open `https://<site>.netlify.app/signup`. Use the same email as your Supabase account (step 1.2). The password needs 10+ characters with upper case, lower case and a digit.
+2. Open the confirmation email and click the link. You land on `/auth/callback` and are signed in.
+3. Email limits to know (built-in Supabase mail): **2 messages per hour in total, team-member addresses only** ([rate limits](https://supabase.com/docs/guides/auth/rate-limits.md), [SMTP](https://supabase.com/docs/guides/auth/auth-smtp.md); retrieved 2026-12-14). One sign-up for you is fine. If the mail does not arrive, wait an hour before retrying and check spam. Extra demo users (a receptionist, a guest account) will **not** receive confirmation mail unless you add them as team members of your Supabase organization (Supabase dashboard > Organization > Team; whether the Free plan allows this is not verified) or configure a free custom SMTP provider in Authentication > Emails > SMTP Settings (check the provider's free tier first; custom SMTP raises the limit to 30 messages per hour per the same page). Use Google sign-in as the no-email alternative for more users.
+
+### Step 9. Promote yourself to super_admin (once)
+
+Exactly one super administrator may exist; nobody is promoted automatically.
+
+1. Print the script and copy it:
+
+```bash
+cat supabase/manual/promote-super-admin.sql
+```
+
+2. Supabase dashboard > **SQL Editor > New query**, paste it, change **only** the line `v_target_email constant text := 'CHANGE-ME@example.com'` to your email, run it.
+3. Expected: `NOTICE: promoted 1 account to super_admin` and one row listing your email. It refuses (changing nothing) if the email is unknown, ambiguous, or another super admin exists. Re-running is a no-op.
+4. Reload the app; the navigation shows **Admin** and **Dev Agents** entries (super_admin only, `src/components/AppShell.tsx`).
+
+### Step 10. Create the hotel with demo data
+
+1. In the app you are sent to **Onboarding** (`/onboarding`). Enter organization and property names, timezone and currency.
+2. Keep **"Load the fictional HotelSync Grand Hotel demo data (150 rooms)"** ticked. It is fictional demo data only, never real guests.
+3. Submit. You land on the dashboard with rooms, reservations, folios and housekeeping tasks. The demo property has coordinates (Miami Beach, fictional), so the weather card works and shows the attribution "Weather data by Open-Meteo.com". A hotel created without demo data has no coordinates and gets a "no coordinates" message.
+
+### Step 11. Run the automated smoke check
+
+From the repository root on your computer (read-only; GET requests only; no sign-in, no AI):
+
+```bash
+npm run build
+node scripts/verify_deploy.mjs https://<site>.netlify.app
+echo "exit code: $?"
+```
+
+The first command rebuilds `dist/` so the script can scan the bundle; build without your Supabase variables if you like, since only public values would be present anyway. Required result: **exit code 0 and no `FAIL` line**. `WARN` and `N/A` lines do not fail the check; read them. What it checks: HTTPS, every security header equals `netlify.toml`, CSP rules, SPA deep links, cache rules, manifest and service worker types, the pinned Supabase origin in `index.html`, `/api/health` JSON, `401` on `/api/me` and `/api/hotel-agents` without a token, and no secret patterns in the served bundles. It does **not** check the Netlify deploy state or sign-in; step 12 does.
+
+### Step 12. Manual verification (do all four before calling it live)
+
+1. Netlify > **Deploys**: latest production deploy is **Published**.
+2. Browser: sign out, sign in with email/password (and Google if configured). Open the browser console; there must be **no CSP violation** messages.
+3. Open Rooms, Reservations, Housekeeping and the dashboard weather card; each loads data.
+4. Open `/hotel-agents`: it must show the banner "Live AI is switched off to avoid any cost ..." (`src/routes/HotelAgents.tsx`). That confirms AI is off.
+
+Record the date and result in `docs/PROGRESS.md`. Do not call the site "deployed" before steps 11 and 12 pass.
+
+### Step 13. Optional and paid (your choice): turn on live AI later
+
+The app is complete without this. Claude calls cost money from Anthropic and are **not** covered by any free tier; Netlify and Supabase stay free either way. Do this only if you decide to.
+
+1. https://console.anthropic.com: create an account and an API key; add credits only if you choose to. **Set a monthly spend limit in the Console before enabling anything** (the exact menu path was not verified here; look under Settings > Limits). The app's own daily caps (defaults 50 cents/day dev agents, 25 cents/day per hotel, 25 cents/day all hotels) are an additional guard, not a replacement.
+2. On your computer generate the signing secret (it stays on your machine until you paste it into the two dashboards):
+
+```bash
+openssl rand -hex 32
+```
+
+3. Supabase SQL Editor: print the script with `cat supabase/manual/set-ai-usage-signing-secret.sql`, paste it, replace only the `v_secret` line with the generated value, run it, expect `NOTICE: ai_usage_signing_secret stored`, then clear the editor and do not save the query as a snippet. (This script needs the migrations from step 4 and the Vault extension from step 3.)
+4. Netlify > Environment variables: add `ANTHROPIC_API_KEY` and `AI_USAGE_SIGNING_SECRET` (the **same** value as step 3), both ticked **Contains secret values**. Optionally override the daily caps (`AI_DAILY_BUDGET_CENTS_*`, see `docs/ENVIRONMENT.md`).
+5. Add `AI_LIVE_ENABLED` = `true` **last**, then Deploys > Trigger deploy. (Variables apply only to new deploys.)
+6. Test with one short message in `/hotel-agents`; check the Anthropic Console usage page afterwards.
+7. To switch AI off again: delete `AI_LIVE_ENABLED` (or set it to anything but `true`) and redeploy.
+
+Chat calls are synchronous with a 50 s abort inside Netlify's 60 s limit (`netlify/functions/dev-agent-chat.mts`); no background or scheduled functions are used.
+
+### Step 14. Optional: GitHub token for the Development Agent Console
+
+Only needed if you want the super_admin console to commit approved proposals. The console's proposals come from AI chat, so it is mainly useful together with step 13 (Inference from the code layout; not tested).
+
+1. GitHub > Settings > Developer settings > Personal access tokens > **Fine-grained tokens** > Generate. Repository access: **Only select repositories > HotelSync**. Permissions: **Contents: Read and write** (Metadata: Read). **No** Workflows, no Administration. Set an expiry (for example 90 days).
+2. Netlify > Environment variables: `GITHUB_TOKEN` (ticked secret), `GITHUB_OWNER` = `Drobens3`, `GITHUB_REPO` = `HotelSync`, `GITHUB_BRANCH` = `main`. Redeploy.
+3. Each approved commit to `main` triggers a production deploy (15 credits), so about 20 per month fit in the Free plan. Optional: `NETLIFY_API_TOKEN` (secret) and `NETLIFY_SITE_ID` for deploy-status reads.
+
+### Step 15. Keep it alive for demos
+
+- Supabase Free projects are **paused after 1 week of inactivity** ([pricing](https://supabase.com/pricing), retrieved 2026-12-14). While paused, sign-in, `/api/me` and every data page fail. Before a demo, open the Supabase dashboard; if it shows "Paused", click **Restore project** and wait. What exactly counts as activity, and how long a paused project stays restorable, was not verified. Open the app once a week before important dates.
+- Netlify Free has a hard 300-credit monthly limit; if it is used up, all sites on the account are paused until the next cycle (limits table below). Check Netlify > Usage & billing before a demo.
+
+---
+
+## Part 2. Reference
+
+### Free-tier limits that matter (sources retrieved 2026-12-14; re-check before relying on them)
+
+| Item | Limit | Source | What it means here |
+|---|---|---|---|
+| Netlify credits | 300/month, hard limit, no auto recharge | [credit-based plans](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans.md) | Account pauses when exhausted |
+| Production deploy | 15 credits each | same | About 20 deploys per month; batch merges to `main` |
+| Deploy previews, branch deploys, failed deploys | not metered | same | Free of credits |
+| Web requests / bandwidth | 2 credits per 10,000 requests; 20 credits per GB | same | The SPA is small; fine for a demo |
+| Functions compute | 10 credits per GB-hour, 1024 MB default | same, [usage](https://docs.netlify.com/build/functions/usage-and-billing.md) | No per-invocation limit listed on Credit plans |
+| Function limits | 60 s synchronous, 15 min background, 30 s scheduled, 6 MB buffered payload | [functions configuration](https://docs.netlify.com/build/functions/configuration.md) | App uses only synchronous functions |
+| Background functions | available on Credit-based plans "including Free" | [background functions](https://docs.netlify.com/build/functions/background-functions.md) | Not used by this app |
+| Concurrent builds | 1 | credit-based plans | Builds queue |
+| Not on Free | smart secret detection, password protection, audit logs, per-variable scopes, memory/region settings | credit-based plans, functions docs | Nothing here depends on them; standard secret scanning still works |
+| Supabase pausing | after 1 week of inactivity; 2 active projects | [pricing](https://supabase.com/pricing) | Step 15 |
+| Supabase size | 500 MB database, 50,000 MAU, 5 GB egress; backups not included | pricing | Fine for demo data; migrations in git are the source of truth |
+| Supabase auth email | 2 messages/hour on every plan with built-in provider; default server delivers only to team addresses and "is not meant for production use" | [rate limits](https://supabase.com/docs/guides/auth/rate-limits.md), [SMTP](https://supabase.com/docs/guides/auth/auth-smtp.md) | Step 8 |
+| Open-Meteo | free, no key, non-commercial, CC BY 4.0 attribution; called server-side only and cached | `docs/research/open-meteo.md` (terms not re-read in this audit) | Commercial use would need a paid plan |
+
+Not found in the documentation read: a separate Netlify build-minutes limit (the credit table lists none) and the Supabase pause-restore window. Confirm in the Netlify usage page after the first deploys.
+
+### What gets deployed
+
+- Static Vite SPA from `dist/`. Netlify Functions from `netlify/functions/` (`/api/health`, `/api/me`, `/api/weather`, `/api/dev-agents*`, `/api/hotel-agents*`), bundled with esbuild on Node 22 (`netlify.toml`). All are synchronous; none is background or scheduled.
+- Redirects: only the SPA fallback `/* -> /index.html 200`. Functions are routed by their own `config.path` (`/api/...`), not by redirects.
+- Headers: CSP (`connect-src 'self' https://*.supabase.co`, narrowed at build time to your exact project by the `<meta>` pin from `VITE_SUPABASE_URL`, `build/supabaseCsp.ts`), HSTS, nosniff, frame denial, referrer and permissions policies; `no-cache` for `index.html`, `sw.js`, manifest; immutable cache for `/assets/*`. The browser never calls Open-Meteo, so no entry exists for it.
 - No Supabase secret/service-role key is used anywhere (ADR-011).
 
-## 2. Connect GitHub to Netlify (Free plan) [OWNER]
+### Rollback
 
-1. Netlify dashboard > **Add new project** > **Import an existing project** > GitHub > authorize and select `Drobens3/HotelSync`.
-2. Production branch: `main` (owner decision; merging to `main` needs the owner's authorization).
-3. Build settings are read from `netlify.toml`; confirm the UI shows: build command `npm run build`, publish directory `dist`, functions directory `netlify/functions`.
-4. Choose the **Free** plan. Do not add paid add-ons without approval.
-5. Before the first deploy, add the environment variables in section 3 (otherwise the first build bundles an empty Supabase URL and the SPA cannot sign in).
-6. Deploy previews: keep them off by default (ADR-006) to avoid unreviewed builds with live env vars. Per Netlify's credit table, deploy previews, branch deploys and failed deploys are **not metered** (retrieved 2026-12-14), so this is a safety choice, not a credit saving. Only published production deploys cost credits.
-7. Keep Netlify secret scanning on (default). It fails builds containing secret values.
+- Fast: Netlify > Deploys > pick the last good deploy > **Publish deploy** (instant, no rebuild). Stop auto-publishing during an incident with **Lock publishing**.
+- Source: `git revert <commit>` and merge by pull request with your authorization. Never force-push.
+- Database: migrations are forward-only; ship a corrective migration.
 
-## 3. Environment variables (set in the Netlify UI only)
-
-Netlify UI: **Site configuration > Environment variables**. Variables in `netlify.toml` do not reach Functions, and `netlify.toml` holds none.
-
-| Variable | Phase | Used by | Secret? | Notes |
-|---|---|---|---|---|
-| `SUPABASE_URL` | 3 | Functions | no | `https://<project-ref>.supabase.co` |
-| `SUPABASE_PUBLISHABLE_KEY` | 3 | Functions | no (public by design) | `sb_publishable_...`; RLS protects data |
-| `VITE_SUPABASE_URL` | 3 | Browser bundle (build time) | no | same URL as above |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | 3 | Browser bundle (build time) | no | same publishable key |
-| `ANTHROPIC_API_KEY` | later (Phase 5-6) | Functions | **yes** | not needed in Phase 3 |
-| `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH` | later (Phase 6) | Functions | token is **yes** | not needed in Phase 3 |
-| `NETLIFY_SITE_ID`, `NETLIFY_API_TOKEN` | later (Phase 6, optional) | Functions | token is **yes** | deploy status reads |
-| `AI_LIVE_ENABLED` | 5-6 | Functions | no | **Default off.** Live Claude calls happen only if this is exactly `true`. Leave unset or `false` until the owner decides |
-| `AI_USAGE_SIGNING_SECRET` | 5-6 | Functions | **yes** | 32+ random characters for signed usage records. Set in the Netlify UI (mark as secret, Functions scope) **and** store the same value in Supabase Vault via `supabase/manual/set-ai-usage-signing-secret.sql`. Never in git, never in chat. Without it usage recording fails closed and Claude is not called |
-| `AI_DAILY_BUDGET_CENTS_DEV_AGENTS` | 5-6 | Functions | no | Daily cap for development agents, US cents. **Default 50** |
-| `AI_DAILY_BUDGET_CENTS_HOTEL_AGENTS` | 5-6 | Functions | no | Daily cap per organization for hotel agents, US cents. **Default 25** |
-| `AI_PLATFORM_DAILY_BUDGET_CENTS_HOTEL_AGENTS` | 5-6 | Functions | no | Daily cap for all hotels together, US cents. **Default 25** |
-| `OPEN_METEO_API_KEY` | not used | - | yes if ever set | Free Open-Meteo needs no key. Leave unset (a key means a paid commercial plan) |
-
-Variable names above were read from `netlify/lib/**` on 2026-12-14; defaults come from the code constants (owner decision 2026-12-14, ADR-013). Re-check if those files change.
-
-Rules: never prefix a secret with `VITE_` (it would be bundled into public JS). `VITE_*` values are baked in at build time, so changing them requires a new deploy. Do not paste secrets into chat; enter them in the dashboard. Placeholders live in `.env.example`.
-
-## 4. Hosted Supabase setup [OWNER]
-
-1. Create a project at https://supabase.com (Free plan). Note the project ref, the URL and the **publishable** key (Project Settings > API Keys). Do not copy the secret key anywhere.
-2. Link and push migrations from the repo (the CLI is a dev dependency):
-   ```bash
-   npx supabase login
-   npx supabase link --project-ref <project-ref>
-   npx supabase db push        # CLI v3: add --remote if prompted; confirm the prompt
-   ```
-   Never change the hosted schema by hand; always through migrations.
-3. **Authentication > URL Configuration**
-   - Site URL: `https://<site>.netlify.app` (or the custom domain).
-   - Redirect URLs: `https://<site>/auth/callback` (add `http://localhost:5173/auth/callback` only for local dev).
-4. **Authentication > Providers > Email**: keep "Confirm email" **on** (required by ARCHITECTURE.md section 8).
-   **Auth hardening — must match the local config** (security review finding #3; the hosted defaults are weaker and the browser check alone is not enforcement). Set all of the following, then verify them before go-live:
-   - **Authentication > Providers > Email (or Auth > Policies):** minimum password length **10**; password requirements **lowercase, uppercase letters and digits**.
-   - **Secure password change:** on.
-   - **Secure email change** (double confirmation): on.
-   - **Alternative:** run `npx supabase config push`, which pushes the `auth` section of `supabase/config.jsonc` to the linked project. Review its diff prompt before confirming.
-5. **Google provider** (optional until the owner wants it):
-   - Google Cloud Console > Google Auth Platform: configure branding and audience; scopes `openid`, `userinfo.email`, `userinfo.profile`.
-   - Create an OAuth client of type **Web application**. Authorized JavaScript origin: `https://<site>`. Authorized redirect URI: the callback URL shown on the Supabase Dashboard Google provider page (`https://<project-ref>.supabase.co/auth/v1/callback`).
-   - Paste Client ID and Client Secret into the Supabase Dashboard (Providers > Google). They are never stored in Netlify or this repo.
-6. **Content-Security-Policy:** the header in `netlify.toml` keeps `connect-src 'self' https://*.supabase.co` only as an outer bound (`img-src` is `'self'`; no realtime `wss:` and no Open-Meteo, weather is server-side). `npm run build` additionally injects `<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://<project-ref>.supabase.co">` into `dist/index.html` from `VITE_SUPABASE_URL` (Vite plugin `build/supabaseCsp.ts`; Vera F3). A browser enforces every delivered policy, so the pinned meta narrows the header wildcard to your one project ([MDN CSP, multiple policies](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP); [W3C CSP3 8.1](https://www.w3.org/TR/CSP3/#multiple-policies)). Only the origin is used; the build fails if the value is not `https://<ref>.supabase.co` or a loopback `http://` origin, and warns (injecting nothing) if it is unset, so **set `VITE_SUPABASE_URL` in Netlify before the first deploy**. `frame-ancestors` is not honored in a meta tag, so it stays in the header. The static `/offline.html` is covered by the header policy only. If realtime is added later, add `wss://<project-ref>.supabase.co` to the plugin deliberately. After `npm run build`, `python3 scripts/check_netlify_toml.py` asserts the pin and the absence of a wildcard in `dist/index.html`.
-7. Super administrator: after the owner signs up, run `supabase/manual/promote-super-admin.sql` once in the SQL editor. Never auto-promote.
-8. **Free-plan caveat:** free Supabase projects are paused after 1 week of inactivity (https://supabase.com/pricing, retrieved 2026-12-14). Restore the project in the dashboard before any demo; a paused project makes sign-in and `/api/me` fail.
-
-## 5. Credit budget (Netlify Free)
-
-- Free plan: 300 credits/month, a hard limit. Running out pauses all sites on the account.
-- A production deploy costs about 15 credits, so about 20 production deploys/month (docs/research/netlify.md).
-- Budget: roughly 20 deploys/month. Batch commits to `main`. Phase 6 console commits each cost a deploy.
-- Check usage in Netlify: Team settings > Billing. Alerts exist at 50%, 75%, 100%.
-- Re-verify these numbers on https://www.netlify.com/pricing/ before relying on them (volatile).
-
-## 6. Verifying a deploy (do not report success without this)
-
-1. Netlify dashboard > Deploys: the latest deploy is **Published** (API: `GET /api/v1/sites/{site_id}/deploys`, `state: "ready"`). Not verified for HotelSync: the full state enum.
-2. `curl -sS https://<site>/api/health` must return JSON `{"ok":true,"service":"hotelsync","time":"..."}`. **If it returns HTML, the SPA rewrite shadowed the function: stop and investigate** (see note in `netlify.toml`; the docs do not state rewrite-vs-function order explicitly).
-3. `curl -sSI https://<site>/` shows `content-security-policy`, `strict-transport-security`, `x-content-type-options`, `x-frame-options`, `referrer-policy`, `permissions-policy`, and `cache-control: no-cache` for `/index.html`; `/assets/*` shows `immutable`.
-4. `curl -sS -o /dev/null -w '%{http_code}' https://<site>/api/me` must be `401` without a token; with a real session token it must be `200` (sign in via the SPA, then call with `Authorization: Bearer <access token>` from the browser dev tools; do not paste tokens into chat).
-5. Open the site, sign up, confirm the email, sign in. Check the browser console for CSP violations.
-6. Steps 2-4 and the bundle secret scan are automated by `scripts/verify_deploy.mjs` (section 11). It does not replace step 1 (deploy state) or step 5 (manual sign-in).
-
-## 7. Rollback
-
-- Fast: Netlify > Deploys > pick the last good deploy > **Publish deploy** (instant, no rebuild, no credits for a rollback publish; verify in the pricing docs).
-- Source: `git revert <commit>` on the branch and merge via PR (owner authorizes merges to `main`). Never force-push.
-- Database: migrations are forward-only; ship a corrective migration, never edit the hosted schema by hand.
-- Stop auto-publishing during an incident: Deploys > **Lock publishing**.
-
-## 8. Local development and tests
+### Local checks (no deploy, free)
 
 ```bash
-npm run build                       # tsc + vite build
-npx tsc -p tsconfig.functions.json --noEmit
-npx vitest run netlify              # unit tests (Supabase mocked)
-python3 knowledge/netlify-engineer/examples/02-netlify-toml-validation/validate_toml.py netlify.toml
-python3 scripts/check_netlify_toml.py          # asserts CSP/headers/redirects (vite preview applies none of them, so e2e cannot)
-# Live test against the local Supabase stack (needs `npx supabase start`, migrations applied, .env.local):
-node --experimental-strip-types --env-file=.env.local netlify/tests/live-me.mts
+npm run build
+python3 scripts/check_netlify_toml.py
+python3 scripts/validate_docs.py
+npm test && npm run typecheck
 ```
 
-The Netlify CLI is not a project dependency. `npx netlify-cli dev --offline` was tried on 2026-12-14 and fails in this sandbox: its edge-functions proxy downloads Deno from a blocked host. `netlify build` has not been run. Handlers are tested by importing them, and end-to-end through `scripts/dev-functions.mjs`, a local stand-in that does not apply `netlify.toml` headers. Function unit tests live in `netlify/tests/functions/`, because Netlify deploys every file in `netlify/functions/` as a function; `check_netlify_toml.py` enforces that.
+`check_netlify_toml.py` asserts the headers, redirects and the CSP pin in `dist/index.html`. The Netlify CLI is not a project dependency and `netlify build` has not been run (the CLI's edge proxy needs a download that this sandbox blocks).
 
-## 9. Not yet verified
+### What is not verified
 
-- Any real Netlify build, deploy, header delivery or function routing (including function-vs-rewrite precedence).
-- Hosted Supabase `db push`, Auth URL settings and Google sign-in.
-- Whether Free-plan limits quoted above have changed since 2026-12-14.
-- `scripts/verify_deploy.mjs` has never run against a real Netlify deploy. Its deployed-mode logic was exercised only against a local mock server built from `netlify.toml` (section 11).
+- Any real Netlify build, header delivery or function routing, including whether the `/*` SPA rewrite or the functions win for `/api/*`. Netlify documents that functions with a `config.path` run "regardless of whether static files exist there", but not the order against redirect rules; step 5 and `verify_deploy.mjs` test it on the first deploy.
+- Hosted `db push` of the whole migration set. Local `supabase db reset` and `npm run test:db` cover the SQL; hosted-only differences (extensions, roles) are why step 3 exists.
+- Exact dashboard labels for password rules, SMTP and Vault (they change between versions) and whether team invitations are free.
+- Google sign-in end to end.
+- That the Netlify secret scan ignores the non-secret `VITE_*` values (derived from the documentation, not tested).
+- `scripts/verify_deploy.mjs` has never run against a real site; its deployed mode was exercised only against a local mock built from `netlify.toml`.
+- Whether Free-plan limits have changed since 2026-12-14.
 
-## 10. Free-tier checklist and costs
+### Where the old section numbers went
 
-**Costs: nothing in this setup requires a paid plan.** Netlify Free, Supabase Free, GitHub Free and Open-Meteo (free, non-commercial, no key) are enough. The only possible spend is **Anthropic API usage**, which stays off until `AI_LIVE_ENABLED=true`. Recommendation to the owner: before ever enabling it, set a monthly spend limit in the Anthropic Console (menu path not verified here), in addition to the daily caps above. Do not buy credits, add-ons, auto recharge, extra concurrent builds, a custom domain registration or a Supabase Pro upgrade without explicit approval.
-
-Sources read (retrieved 2026-12-14):
-
-- Netlify credit-based plans: https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans.md and https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/how-credits-work.md
-- Netlify Functions limits: https://docs.netlify.com/build/functions/configuration.md ("Default values" table)
-- Netlify background functions: https://docs.netlify.com/build/functions/background-functions.md
-- Supabase plans: https://supabase.com/pricing
-- Supabase Auth rate limits: https://supabase.com/docs/guides/auth/rate-limits.md
-
-### Netlify Free
-
-| Item | Value (as read) | Meaning for HotelSync |
-|---|---|---|
-| Monthly credits | 300, **hard limit, no auto recharge** | When used up, **all sites on the account are paused** ("Site not available") until the next cycle |
-| Production deploy | 15 credits each | about 20 production deploys/month |
-| Deploy previews, branch deploys, failed deploys | not metered | free of credits |
-| Web requests | 2 credits per 10,000 requests | |
-| Web bandwidth | 20 credits per GB | 1 GB costs as much as about 1.3 deploys; the SPA is small, but watch it |
-| Functions compute | 10 credits per GB-hour (serverless, scheduled and background) | functions run at 1024 MB by default; no per-invocation count limit is listed |
-| Function limits | 60 s synchronous, 15 min background, 30 s scheduled, 6 MB buffered request/response payload, 1024 MB memory | long Claude calls must be background functions (when AI is enabled) |
-| Concurrent builds | 1 | builds queue, never run in parallel |
-| Private projects, password protection, audit logs, smart secret detection | not on Free | do not rely on them. Standard secret scanning is a separate feature: keep it on and confirm in the UI |
-
-Not found on the pages above: a separate **build-minutes** limit. The credit table lists no build-minute meter, so builds appear to cost only the 15-credit production deploy. Research blocker: not verified beyond that table. Confirm in the Netlify UI usage page after the first deploys. The credit figures can change; re-check https://www.netlify.com/pricing/ before the first deploy.
-
-### Supabase Free
-
-| Item | Value (as read) | Meaning for HotelSync |
-|---|---|---|
-| Inactivity | projects **paused after 1 week of inactivity**; limit of 2 active projects | restore the project in the dashboard before a demo. Sign-in and `/api/me` fail while paused |
-| Database | 500 MB per project | demo data only; fine |
-| Monthly active users | 50,000 | fine |
-| Egress | 5 GB (+5 GB cached) | fine for a demo |
-| Storage | 1 GB | not used yet |
-| Backups | automatic backups and point-in-time recovery **not included** | keep migrations and `supabase/seed` in git as the source of truth |
-| **Auth email** | **2 emails per hour with the built-in email provider, on every plan** (changeable only with custom SMTP or a Send Email hook) | "Confirm email" is required (section 4), so only about 2 signup/reset emails per hour work. Create demo users slowly, or the owner decides on a custom SMTP provider (check its free tier first; no purchase without approval) |
-| Auth request limits (per IP) | sign-ups/sign-ins/recover/resend 30 per 5 min; token endpoint 150 per 5 min; verify 30 per 5 min; per-user confirmation/reset 60 s between requests | shared IPs (a classroom or demo network) can hit 429; wait and retry |
-
-Plan limits change; re-read https://supabase.com/pricing and the rate-limit page before a demo.
-
-### GitHub and Open-Meteo
-
-- GitHub: Free. The console commit flow uses one fine-grained token for `Drobens3/HotelSync` (Contents read/write, no Workflows); GitHub rate limits are not researched here (not verified in this task).
-- Open-Meteo: the free API needs no key and is for non-commercial use with the attribution "Weather data by Open-Meteo.com" (CC BY 4.0). Commercial use needs a paid plan, which is out of scope. Weather is cached server-side (`/api/weather`). Terms were not re-read in this task (see `docs/research/open-meteo.md`).
-
-### Pre-deploy checklist
-
-- [ ] Owner created Netlify (Free) and Supabase (Free) accounts. No site or project exists yet.
-- [ ] Production branch is `main` (owner authorized merging; `main` exists). Merges still need the owner's go-ahead.
-- [ ] Env vars from section 3 set in the Netlify UI. `AI_LIVE_ENABLED` unset or `false`. `AI_USAGE_SIGNING_SECRET` set only when AI is to be enabled.
-- [ ] `npm run build`, `npm test`, `npm run typecheck`, `python3 scripts/check_netlify_toml.py` pass locally.
-- [ ] Secret scan clean (see `CLAUDE.md`).
-- [ ] After deploy: `node scripts/verify_deploy.mjs https://<site>.netlify.app` exits 0, deploy state confirmed `ready`, manual sign-in tested.
-- [ ] Anthropic Console monthly spend limit set before `AI_LIVE_ENABLED=true` is ever used.
-
-## 11. Post-deploy smoke check: `scripts/verify_deploy.mjs`
-
-Read-only: GET requests only, no authentication, no AI calls, no writes.
-
-```bash
-npm run build                                              # so dist/ exists for the bundle scan
-node scripts/verify_deploy.mjs https://<site>.netlify.app  # deployed mode
-node scripts/verify_deploy.mjs http://127.0.0.1:4173       # local mode against `npm run preview`
-```
-
-Options: `--local` (force local mode), `--dist <dir>` (default `dist`), `--toml <file>` (default `netlify.toml`). Exit code: 0 = no FAIL, 1 = at least one FAIL, 2 = usage error.
-
-Checks (deployed mode): HTTPS and http-to-https redirect; every `[[headers]]` value for `/*` in `netlify.toml` matches the response exactly; CSP has no `unsafe-inline`/`unsafe-eval`, `frame-ancestors 'none'` and `img-src 'self'`; HSTS; SPA deep links (`/login`, `/dashboard`, `/rooms`, `/agents`, an unknown path) return 200 HTML containing the app; `/index.html` revalidates; `/manifest.webmanifest` and `/sw.js` content types, `/sw.js` not long-cached; hashed `/assets/*` immutable; the served `index.html` carries exactly one CSP meta pinning `connect-src` to one Supabase origin; `/api/health` returns JSON `{ok:true,service:"hotelsync"}` and is not cacheable (HTML here means the SPA rewrite shadowed the function); `/api/hotel-agents` and `/api/me` return 401 without a token and are not cacheable; the served bundles and local `dist/assets` contain no `sk-ant-`, `ghp_`, `github_pat_`, `sb_secret_`, `service_role`, a decoded `eyJ...` JWT whose `role` claim is `service_role` (Vera F7), private-key blocks or secret variables assigned a value. Variable names alone (for example help text saying "add ANTHROPIC_API_KEY in Netlify") are allowed. If you export a real secret value in your own shell, the script also checks that it is absent from the bundle; it never prints values.
-
-Local mode reports as N/A (honestly, not as pass): HTTPS/HSTS, header comparison with `netlify.toml`, cache-control rules, manifest content-type, and all `/api/*` checks, because `vite preview` applies no `netlify.toml` headers and serves no Functions.
-
-Result record (2026-12-14, this branch): local mode against `vite preview`: 11 passed, 0 failed, 10 N/A. Deployed mode has **not** run against a real site; its logic was exercised only against a throwaway mock server built from `netlify.toml` (32 passed; the 2 expected failures were plain-http checks).
-
+Other documents may still cite older section numbers of this file: old section 4 (Supabase) is now steps 2-4, 6-7 and 9; old section 10 (limits and costs) is the limits table above; old section 11 (`verify_deploy.mjs`) is step 11, with full check list in the header comment of `scripts/verify_deploy.mjs`.

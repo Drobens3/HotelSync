@@ -63,13 +63,15 @@ export async function listMembers(organizationId: string): Promise<MemberOption[
 }
 /** Eligible assignees of work orders: owner, manager, front_desk, housekeeping (assign_work_order contract). */
 export const isAssignable = (r: MemberRole): boolean => r === "owner" || r === "manager" || r === "front_desk" || r === "housekeeping";
-/** "You" for the caller, else the member's display name; falls back to the role and the last 4 characters of the id when no name is set. */
+/** "You" for the caller, else "Name · Role" (the role is always shown, so a chosen display name cannot pass as another
+ *  member or role); falls back to the role and the last 4 characters of the id when no name is set. */
 export function memberLabel(userId: string | null | undefined, members: MemberOption[], me: string | null | undefined, roleName: (r: string) => string): string {
   if (!userId) return "Unassigned";
   if (me && userId === me) return "You";
   const m = members.find((x) => x.user_id === userId);
   const name = m?.display_name?.trim();
-  return name ? name : `${m ? roleName(m.role) : "Staff"} ·${userId.slice(-4)}`;
+  if (name && m) return `${name} · ${roleName(m.role)}`;
+  return `${m ? roleName(m.role) : "Staff"} ·${userId.slice(-4)}`;
 }
 
 // ---------- 1. work orders ----------

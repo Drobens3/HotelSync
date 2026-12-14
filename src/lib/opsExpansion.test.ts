@@ -113,7 +113,7 @@ describe("shifts", () => {
   });
   it("labels members by display name, falling back to role and short id", () => {
     const members = [{ user_id: "aaaa-1234", role: "manager" as const }, { user_id: "bbbb-5678", display_name: "Maya Torres", role: "housekeeping" as const }];
-    expect(memberLabel("bbbb-5678", members, "me", (r) => r)).toBe("Maya Torres");
+    expect(memberLabel("bbbb-5678", members, "me", (r) => r)).toBe("Maya Torres · housekeeping");
     expect(memberLabel("me", members, "me", (r) => r)).toBe("You");
     expect(memberLabel("aaaa-1234", members, "me", (r) => r)).toBe("manager ·1234");
     expect(memberLabel(null, members, "me", (r) => r)).toBe("Unassigned");

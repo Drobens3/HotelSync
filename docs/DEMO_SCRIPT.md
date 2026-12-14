@@ -20,7 +20,7 @@ Read this before you present. The honest position on 2026-12-14 is:
 | Open-Meteo weather | **Live call verified** against the real API. The in-app card needs a Functions host (see Section 4) | PROGRESS Phases 4–7 and 8 (live tests PASSED) |
 | Google sign-in | **Not verified end to end.** The redirect to Google is skipped locally | PROGRESS Phase 3 |
 | Real iPhone or Android install | **Not verified.** Owner task | [DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md) items 20–21 |
-| Phase 10 operations screens (work orders, inventory, shifts, forecast, reports) and their agent tools | **Complete locally; not deployed.** Vera's final verdict is GO for Phase 10 and Quinn's final run is recorded (22 SQL files, 1,371 checks; Playwright 48 passed, 1 skipped). Staff are shown as a role and a short id, not by name (owner decision pending) | [PROGRESS.md](PROGRESS.md) Phase 10, [DECISIONS.md](DECISIONS.md) ADR-017 |
+| Phase 10 operations screens (work orders, inventory, shifts, forecast, reports) and their agent tools | **Complete locally; not deployed.** Vera's final verdict is GO for Phase 10 and Quinn's final run is recorded (22 SQL files, 1,371 checks; Playwright 48 passed, 1 skipped). Staff are shown by name and role ("Maya Torres · Owner"); members without a chosen name show a role and a short id | [PROGRESS.md](PROGRESS.md) Phase 10, [DECISIONS.md](DECISIONS.md) ADR-017 |
 | Payments, subscriptions, channel integrations | **Not built, deliberately deferred** (owner scope: free in-app only). Do not present them as features | [DECISIONS.md](DECISIONS.md) ADR-018 (Proposed) |
 | Interview screenshots | **Owner's task.** The answers are saved as Markdown | [INTERVIEWS.md](INTERVIEWS.md), `docs/evidence/interviews/` |
 
@@ -339,7 +339,7 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 
 ## 16. Owner decisions and actions before a live demo
 
-1. **Hosted or local?** A hosted demo needs the free Netlify site and Supabase project (DEPLOYMENT.md §2, §4). Nothing has been provisioned.
+1. **Hosted or local?** A hosted demo needs the free Netlify site and Supabase project (DEPLOYMENT.md steps 2-5). Nothing has been provisioned.
 2. **Live AI?** Off by default. Turning it on needs `ANTHROPIC_API_KEY`, `AI_USAGE_SIGNING_SECRET` (stored in Netlify and in Vault with `supabase/manual/set-ai-usage-signing-secret.sql`) and `AI_LIVE_ENABLED=true`. Spend is capped as above. Set a free Anthropic Console spend limit as a backstop. The owner decides.
 3. **Where does the console commit go?** `main` triggers a Netlify build. A test branch does not. The owner decides, and the owner sets `GITHUB_BRANCH`.
 4. **Super administrator:** the owner promotes one account, once (`promote-super-admin.sql`).
@@ -348,13 +348,13 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 
 ## 17. Statements not to make
 
-- "The app is live" or "deployed": not until the owner's site is up and `node scripts/verify_deploy.mjs <url>` has run (DEPLOYMENT.md §11).
+- "The app is live" or "deployed": not until the owner's site is up and `node scripts/verify_deploy.mjs <url>` has run (DEPLOYMENT.md step 11).
 - "The AI answered" or "agents act": only with a key and a real call. Otherwise say the calls are mocked.
 - "The commit landed on GitHub" or "the site redeployed": only after GitHub or Netlify confirms it.
 - "Google sign-in works": not verified end to end.
 - "It installs on iPhone and Android": not verified on real devices.
 - "Every test passes": say which suite, which environment, and that it is a recorded result when that is what it is.
 - "The forecast predicts revenue" or "is accurate": it is a labelled estimate, not validated against real bookings (ADR-017).
-- "Staff are named on the roster": they show a role and a short id until the owner decides on a member directory.
+- "Every staff member is named": only members who set a display name are; others show a role and a short id.
 - "Phase 10 is complete" or "deployed": it is in progress until the final verification and commit are recorded in PROGRESS.md.
 - "Payments, subscriptions or channel integrations work": they are deferred (ADR-018).

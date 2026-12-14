@@ -25,7 +25,7 @@ describe("describeArgs", () => {
   it("resolves ids and labels free text", () => {
     const rows = describeArgs({ work_order_id: "w1", assignee_id: "hk-0002", room_id: "r1", item_id: "i1", staff_user_id: "me-0001" }, lk(), "manager");
     expect(rows.map((r) => [r.key, r.value, r.kind])).toEqual([
-      ["work_order_id", IMG, "free_text"], ["assignee_id", "Liam Chen", "resolved"], ["room_id", "Room 103", "resolved"],
+      ["work_order_id", IMG, "free_text"], ["assignee_id", "Liam Chen · Housekeeping", "resolved"], ["room_id", "Room 103", "resolved"],
       ["item_id", "TOWEL-B · Bath towel", "resolved"], ["staff_user_id", "You", "resolved"],
     ]);
   });
@@ -60,7 +60,7 @@ describe("ProposalArgs component", () => {
     expect(container.querySelector("a")).toBeNull();
     expect(container.querySelector("[onerror]")).toBeNull();
     expect(within(box).getByText("Room 103")).toBeInTheDocument();
-    expect(within(box).getByText("Liam Chen")).toBeInTheDocument();
+    expect(within(box).getByText(/^Liam Chen · /i)).toBeInTheDocument();
     expect(within(box).getAllByText(/entered by staff — not verified/).length).toBeGreaterThanOrEqual(2);
   });
 
