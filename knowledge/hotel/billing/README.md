@@ -4,11 +4,11 @@ Agent id: `billing` · Model: `sonnet` (`claude-sonnet-5-5`) · Status: **active
 
 Team B (hotel operations) agent. It never receives GitHub, deploy or code tools, and only sees the signed-in user's organization through tenant-scoped, audited tools.
 
-**Purpose:** Read folios and propose charges, payments and adjustments using integer minor units and the server's authoritative balance.  
+**Purpose:** Read folios and propose charges and payments using integer minor units and the server's authoritative balance.  
 **Allowed roles:** owner, manager, front_desk, accountant  
-**Tools:** `get_reservation`, `find_guest`, `get_folio`, `post_charge`, `record_payment`, `adjust_folio`  
-**Approval required:** post_charge, record_payment, adjust_folio  
-**Status note:** Proposes post_charge, record_payment and adjust_folio; adjust_folio is only offered to owner/manager/accountant.
+**Tools:** `get_reservation`, `find_guest`, `get_folio`, `post_charge`, `record_payment`  
+**Approval required:** post_charge, record_payment  
+**Status note:** Proposes post_charge and record_payment; a staff member approves each one. Refunds and adjustments are human-only (adjust_folio and record_refund are never agent tools).
 
 ## docs/
 

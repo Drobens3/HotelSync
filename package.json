@@ -3,12 +3,13 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "HotelSync — AI-first multi-tenant hotel PMS (Vite SPA + Netlify Functions + Supabase)",
+  "description": "HotelSync \u2014 AI-first multi-tenant hotel PMS (Vite SPA + Netlify Functions + Supabase)",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/build_dev_agent_registry.mjs",
     "build": "tsc -p tsconfig.app.json --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.functions.json --noEmit",

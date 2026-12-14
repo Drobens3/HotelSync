@@ -45,7 +45,7 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
 ## ADR-004 — The development agent registry is generated from `.claude/agents/`
 
 - **Status:** Accepted.
-- **Decision:** A build step (`scripts/build-agent-registry.mjs`, Phase 6) parses every `.claude/agents/*.md` file. It validates the frontmatter and emits `src/generated/dev-agent-registry.json`, which contains id, name, model, skills, description, and a hash of the body. The console and Netlify Functions read only this generated registry, which keeps them consistent with the files. CI fails if the registry is stale.
+- **Decision:** A build step (`scripts/build_dev_agent_registry.mjs`, run as `prebuild`) parses every `.claude/agents/*.md` file. It validates the frontmatter and emits `netlify/generated/dev-agents.json` (kept server-side so prompts stay out of the browser bundle), which contains id, name, model, skills, description, and a hash of the body. The console and Netlify Functions read only this generated registry, which keeps them consistent with the files. CI fails if the registry is stale.
 
 ## ADR-005 — Model alias mapping
 
@@ -143,4 +143,4 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
 - **Decision:**
   - Add a `public.record_ai_usage(...)` invoker wrapper that validates its input. Token counts and cost must be at or above 0, the kind must be `hotel` or `dev`, the caller must be a member of the organization (or super_admin for `dev`), and the user is always `auth.uid()`.
   - The Function checks the budget before each Claude call and records usage after it.
-- **Consequences:** A user calling the RPC directly can only add usage, which reduces their own organization's budget. They cannot lower recorded spend: rows are insert-only and negative values are rejected. Nova's console keeps its own `dev_ai_usage` table, so dev spend is recorded twice; consolidating the two is tracked as a follow-up.
+- **Consequences:** A user calling the RPC directly can only add usage, which reduces their own organization's budget. They cannot lower recorded spend: rows are insert-only and negative values are rejected. The Development Agent Console records dev usage once, in `ai_usage` (`agent_kind='dev'`).

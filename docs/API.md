@@ -96,9 +96,95 @@ All responses from the Functions are JSON with `Cache-Control: no-store`. Errors
 
 Table access rules (who may select, insert or update which columns) are in [DATABASE.md](DATABASE.md).
 
+## Development Agent Console
+
+These endpoints serve Team A, the development agents, and only the platform super_admin can call them. Design, environment variables and cost are in [AGENT_CONSOLE.md](AGENT_CONSOLE.md).
+
+**Common rules for every endpoint below:**
+- **Auth:** `Authorization: Bearer <Supabase access token>`.
+- **Authorization:** `profiles.platform_role` is re-read from the database on every request.
+- **Responses:** all are `no-store`. Errors use the standard `{ error: { code, message } }` shape.
+- **Errors common to all endpoints:**
+  - `401 unauthorized`
+  - `403 forbidden`: the caller is not the super_admin.
+  - `405 method_not_allowed`
+  - `500 internal_error`
+- **Source:** `netlify/functions/dev-*.mts` → `netlify/lib/devConsole/handlers.ts`.
+
+### `GET /api/dev-agents`
+- **Returns `200`:** `{ agents: [{ id, name, title, description, model_alias, model, skills, body_sha256, knowledge_truncated }], config: { ai_configured, github_configured, github_target: {owner, repo, branch} | null, deploy_status_configured, budget_cents, spent_today_micro_usd, budget_micro_usd } }`.
+- The response contains no prompts, no knowledge text and no secrets.
+
+### `POST /api/dev-agents/chat`
+- **Body:** `{ agent_id, conversation_id?, message (1–8000 chars) }`.
+- **What it does:** makes one Claude Messages API call.
+  - Model: the agent's alias mapped per ADR-005.
+  - `max_tokens` 2000, aborted after 50 s.
+  - Single tool: `propose_code_change` (strict), with `tool_choice: auto`.
+- **Returns `200`:** `{ conversation_id, agent_id, model, reply, stop_reason, proposal: {id, title, summary, proposal_sha256, expires_at, status:"pending", base_commit_sha, files:[{path, action, bytes}]} | null, proposal_rejected: {reasons[]} | null, usage: {input_tokens, output_tokens, cost_micro_usd}, budget: {spent_micro_usd, budget_micro_usd} }`.
+- **Errors:**
+  - `400 invalid_agent | invalid_message | invalid_conversation | invalid_json`
+  - `404 conversation_not_found`
+  - `413 payload_too_large`
+  - `429 budget_exceeded`: checked **before** the call, so Claude is never called.
+  - `503 ai_not_configured`: `ANTHROPIC_API_KEY` is missing.
+  - `429 ai_rate_limited`
+  - `503 ai_unavailable`
+  - `504 ai_timeout`
+  - `502 ai_auth_failed | ai_unreachable | ai_request_rejected | ai_bad_response`
+
+### `GET /api/dev-agents/proposals`
+- **Returns `200`:** `{ proposals: [...] }`, the 25 most recent proposals, without file contents.
+
+### `GET /api/dev-agents/proposals/:id`
+- **Returns `200`:** `{ proposal, files: [{path, action, base_sha, bytes, base_available, diff}], validation: {ok, problems[]} }`.
+- `diff` is a unified diff computed on the server against the file at `base_commit_sha` (GitHub Contents API). For `create`, the diff is against `/dev/null`.
+- **Errors:** `400 invalid_id`, `404 not_found`.
+
+### `POST /api/dev-agents/proposals/:id/approve`
+- **Body:** `{ sha256 }`, the full 64-hex proposal hash.
+- **What it does, in order:**
+  1. Checks that GitHub is configured. If it is not, the approval is **not** consumed.
+  2. Re-validates the stored payload (allow-list, secrets, canonical form).
+  3. Calls the atomic single-use `approve_proposal` RPC.
+  4. Makes exactly one Git Data API commit with `force:false`.
+- **Returns `200`:** `{ id, status:"committed", commit_sha, commit_url, branch, parent_sha, deploy: {state:"unverified"|"pending_verification", verified:false, message} }`.
+- **Errors:**
+  - `400 invalid_sha256`
+  - `404 not_found`
+  - `409 hash_mismatch | not_pending | not_committable | proposal_corrupt | stale`
+  - `410 expired`
+  - `422 proposal_invalid`
+  - `502 github_error`: the proposal is marked `failed` and nothing reaches the branch.
+  - `503 github_not_configured`
+
+### `POST /api/dev-agents/proposals/:id/reject`
+- **What it does:** final rejection. Only a `pending` proposal can be rejected.
+- **Returns `200`:** `{ id, status:"rejected" }`.
+- **Errors:** `404 not_found`, `409 not_pending`.
+
+### `GET /api/dev-agents/proposals/:id/deploy`
+- **Returns `200`:** `{ state, verified, message, deploy_url }`.
+- **When it is verified:** only when `NETLIFY_API_TOKEN` and `NETLIFY_SITE_ID` are set. The state comes from the deploy whose `commit_ref` equals the commit, and is `not_found_yet` if Netlify has none yet.
+- **Otherwise:** `state:"unverified"`, `verified:false`.
+- **Errors:** `409 not_committed`.
+
+### Console RPCs (migration `20261216000001`)
+All of these are super_admin only, are `security invoker` wrappers around `private` definer functions, and write an audit row.
+
+| RPC | What it does |
+|---|---|
+| `create_dev_proposal(p_conversation_id, p_canonical)` | Postgres computes the SHA-256 over the exact canonical bytes and sets a 24 h expiry |
+| `approve_proposal(p_id, p_sha256)` | Returns `{ok, reason?: not_found, not_pending, expired, hash_mismatch}` |
+| `reject_proposal(p_id)` | Rejects a pending proposal |
+| `record_proposal_outcome(p_id, p_status, …)` | Only from `approved`, and only once |
+| `set_proposal_deploy_state(p_id, p_state, p_url)` | Stores the deploy state |
+| `record_dev_ai_usage(...)` | Writes to `ai_usage` with `agent_kind='dev'` |
+
+Clients have no INSERT or UPDATE privilege on `dev_change_proposals`.
+
 ## Planned endpoints
 | Phase | Endpoint | Purpose |
 |---|---|---|
 | 4 | reservation / check-in / check-out / folio RPCs | Audited workflows, server-computed totals |
 | 5 | `/api/hotel-agents/*` | Hotel operations agents (tenant-scoped tools, approvals) |
-| 6 | `/api/dev-agents/*` | Development Agent Console (super_admin only) |

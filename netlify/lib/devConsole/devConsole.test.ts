@@ -178,7 +178,7 @@ const commitsOnMain = () => {
 // ------------------------------------------------------------ tests
 describe("authorization (every endpoint, every request)", () => {
   it("401 without a token, 403 for a non-super_admin, on all endpoints", async () => {
-    for (const h of [{}, { authorization: "Bearer user-token" }]) {
+    for (const h of [{}, { authorization: "Bearer user-token" }] as Record<string, string>[]) {
       const want = "authorization" in h ? 403 : 401;
       expect((await get(agents, "/api/dev-agents", h)).status).toBe(want);
       expect((await post(chat, "/api/dev-agents/chat", { agent_id: "qa-engineer", message: "hi" }, h)).status).toBe(want);
