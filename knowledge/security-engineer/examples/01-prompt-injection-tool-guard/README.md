@@ -20,10 +20,10 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 12:27 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 13:16 UTC** (exit code 0):
 
 ```text
-(node:29493) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(node:29782) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
 (Use `node --trace-warnings ...` to show where the warning was created)
 PASS concierge requests refund: {"allowed":false,"reason":"tool_not_granted_to_agent"}
 PASS billing agent, user lacks permission: {"allowed":false,"reason":"user_lacks_permission"}

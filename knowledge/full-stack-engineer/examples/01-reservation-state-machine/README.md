@@ -19,7 +19,7 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 12:27 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 13:16 UTC** (exit code 0):
 
 ```text
 PASS check-in confirmed, clean room: {"ok":true,"status":"checked_in","effects":[{"type":"history","from":"confirmed","to":"checked_in"},{"type":"room_update","room":"1204","patch":{"occupancy":"occupied"}}]}

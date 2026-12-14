@@ -732,3 +732,149 @@ Echo did not run the external link check (`--external`). The 5 external links ar
 - **Phase 10 commit (Kai):** Vera's findings are logged in SECURITY.md; the final verification run, the placeholder replacements and Echo's documentation check are done (this report). Before the commit: review the diff, run the secret scan again (the documentation changed after the run recorded above), and commit on the feature branch. Fast-forwarding main needs the owner's authorization.
 - **Commercial parts (ADR-018):** no phase is scheduled. Each waits for owner approval and for the research blockers to be cleared.
 - ROADMAP has no phase after Phase 10.
+
+---
+
+## Finalisation — assignment audit, staff names, deployment preparation (after Phase 10)
+
+**Status:** complete locally; **not deployed** · **Date:** 2026-12-14 · **Requested by:** Kai, for the owner ("finish the project and make it ready to deploy; no new features") · **Prepared by:** Echo (documentation-validator) · **Not committed.**
+
+### Completed
+- **Assignment audit (Echo).** Every row of [ASSIGNMENT_CHECKLIST.md](ASSIGNMENT_CHECKLIST.md) was checked against the repository or a command output. Stale values were corrected: row 3 (a live read-only GitHub check is now recorded), row 4 (59 of the 60 commits carry the `Claude-Session` trailer; the file said 35), row 5 (12 research files; the file said 11) and row 36 (23 SQL files). Rows 21, 22, 37, 44 and 45 were updated, and row 46 (staff names) was added.
+- **Staff names (owner decision, 2026-12-14).** The owner decided that staff names are shown. Implemented:
+  - migration `supabase/migrations/20261221000001_member_directory.sql`: `list_organization_members` returns only the user id, display name and role of members of the same organization. `profiles` stay own-row only. A sign-up fallback name equal to the email local part is returned as null;
+  - UI labels "You" or "Name · Role" (`src/lib/opsExpansion.ts`, lines 66–73);
+  - test `supabase/tests/46_member_directory.sql`, **11 checks** (6 `q_eq`, 1 `ok`, 4 `throws`; counted in the file by Echo);
+  - [DECISIONS.md](DECISIONS.md) ADR-017 point 5, amended with the owner decision;
+  - Vera **GO**, with L1 accepted and L2 fixed ([SECURITY.md](SECURITY.md) "Member directory").
+- **Deployment preparation.**
+  - [DEPLOYMENT.md](DEPLOYMENT.md) was rewritten as a **15-step owner checklist** (Part 1, steps 1–15; Part 2, free-tier limits; step 11 runs `scripts/verify_deploy.mjs`).
+  - [ENVIRONMENT.md](ENVIRONMENT.md) was rewritten (audit 2026-12-14; the four minimum deploy variables are in section A).
+  - `pgcrypto` is created in the first migration (`supabase/migrations/20261214000001_identity.sql`, line 6).
+  - Commit `8af7c90` applies later review fixes to the deployment and environment docs, to a comment in `supabase/config.jsonc` and to the wording of `supabase/manual/set-ai-usage-signing-secret.sql`.
+- **Phase 11 cancelled.** Owner report: Phase 11 (Stripe payments, channel integrations, Safari testing) was started and cancelled by the owner before any code. Repository check: no Phase 11 code, migration, test or document; no Stripe in `src`, `netlify`, `supabase`, `scripts`, `e2e` or `package.json`. ADR-018 stays **Proposed** (deferred). Each part still needs owner approval, accounts, costs, legal terms and Vera's review.
+- **Documentation updated:** `ASSIGNMENT_CHECKLIST.md`, `ROADMAP.md` (Phase 8, 9 and 10 rows; new Finalisation and Phase 11 rows), `DEMO_SCRIPT.md` (stale counts and status statements), and the root `README.md` (status block; a broken TODO reference now points to the real local command). **Not edited, as the owner asked:** `DEPLOYMENT.md`, `ENVIRONMENT.md`, `SECURITY.md`. `CLAUDE.md` was not edited either (see Known limitations).
+
+### Files
+- Changed by Echo, **uncommitted:** `docs/ASSIGNMENT_CHECKLIST.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`, `docs/DEMO_SCRIPT.md`, `README.md`.
+- Read and checked, not changed: `docs/DEPLOYMENT.md`, `docs/ENVIRONMENT.md`, `docs/SECURITY.md`, `CLAUDE.md`, `docs/INTERVIEWS.md`, `docs/DEMONSTRATION_CHECKLIST.md`, `docs/DECISIONS.md`, `docs/README.md` (no new documents, so no index change was needed).
+
+### Agents, waves and handoffs
+- Staff names, the deployment checklist and commit `8af7c90`: the commit messages do not name agents, and the brief for this work is not in the repository. The agents are **not recorded here**; Kai to add them if known.
+- This audit: Echo alone, one pass, no parallel wave. Read-only checks, then documentation edits.
+- Handoffs: **Kai** (replace the final numbers below, re-run the knowledge examples, commit after the secret scan); **Vera** (review of `DEPLOYMENT.md`, `ENVIRONMENT.md` and `SECURITY.md`, which the owner kept under review, and of the `8af7c90` changes); **Quinn** (check the Playwright, PWA, demo and live suites against the final code); **owner** (see Required owner actions).
+
+### Peer reviews
+- **Vera, member directory:** GO (SECURITY.md, "Member directory"; L1 accepted, L2 fixed).
+- **Vera, `8af7c90` and the deployment docs:** no review record in SECURITY.md was found, so this is **not verified**.
+- **Echo, documentation audit:** this section, the checklist, the roadmap and the demo script. Validator outputs are below.
+
+### Tests
+Results recorded in this audit (Echo, 2026-12-14, on the working tree after the edits):
+
+| Check | Command | Result |
+|---|---|---|
+| Agent team | `python3 scripts/validate_agents.py` | OK, all checks passed (15 agents, 24 skills) |
+| Skills matrix | `python3 scripts/build_skills_matrix.py --check` | matrix up to date |
+| Docs, internal links | `python3 scripts/validate_docs.py` | 213 Markdown files, 642 links, **0 broken internal** (final run, after this section was written; 637 links before it) |
+| Docs, external links | `python3 scripts/validate_docs.py --external` | **18 of 18 HTTP 200** (checked before this section was written; the count is the same) |
+| Required files | `python3 scripts/check_required_files.py` | **44/44** present |
+| Hotel agents | `python3 scripts/validate_hotel_agents.py` | OK: 15 agents, 33 tools (16 write), 38 example cases |
+| Netlify and CSP rules | `python3 scripts/check_netlify_toml.py` | **31 passed, 0 failed** |
+| Secret scan | `python3 knowledge/security-engineer/examples/02-secret-scan/secret_scan.py` (no staging) | **0 findings** in 742 files |
+
+Results reported by Kai, not re-run by Echo: SQL suite **23 files, 0 failed**; Vitest **596 passed**.
+
+### Final verification
+
+All run by Kai on 2026-12-14 on the final code (after the member directory, pgcrypto and deployment-doc changes), local stack, live AI off, Claude and GitHub mocked unless stated.
+
+| Check | Result |
+|---|---|
+| `npx supabase db reset` then `bash supabase/tests/run.sh` | 23 files passed, 0 failed, **1,382 checks** (46_member_directory 11) |
+| Vitest (`npm test`) | 30 files, **596 passed** |
+| `npm run typecheck` / `npm run build` | clean / built |
+| Playwright e2e (`npx playwright test --trace off`) | **48 passed, 1 skipped** (Google redirect) |
+| PWA (`-c playwright.pwa.config.ts`) | **14 passed** |
+| Demo suite (`-c playwright.demo.config.ts`) | **12 passed** (incl. real Open-Meteo) |
+| Live scripts | live-me, live-hotel-agents, live-dev-console (Claude + GitHub mocked), live-weather, live-weather-e2e: all PASSED |
+| Knowledge examples (`run_knowledge_examples.py`) | **31 passed, 0 failed, 5 not executable.** A first run had 1 failure in the live Open-Meteo error example (expected text missing); the example passed when re-run alone and the full re-run was clean (transient network, cause not verified) |
+| Validators | validate_agents OK; skills matrix up to date; required files 44/44; check_netlify_toml 31/31; validate_hotel_agents OK; hotel agent registry up to date; validate_docs 0 broken internal links |
+| Secret scan | 0 findings |
+
+Not verified: anything on hosted Netlify or Supabase (not deployed yet), real Claude calls, Google sign-in end to end, real devices and Safari.
+
+Kai replaces this line with the final run: the SQL check total for 23 files, Playwright (desktop and PWA), demo, the live scripts, `run_knowledge_examples.py`, the validators, the secret scan, and the git state (branch, HEAD, `origin/main`).
+
+### Commits
+- **Not committed by Echo.** Branch `claude/wizardly-newton-irlke2`, HEAD at the time of the audit: `8af7c90`. GitHub REST (`gh api`, read-only, 2026-12-14) reports the same commit for the branch.
+- Commits after the Phase 10 commit (WIP messages, as written): `7c171e3` (staff names via the member directory), `bbe6535` (staff labels and the owner decision), `4c252b1` (deployment checklist, environment docs, pgcrypto), `8af7c90` (security-review fixes to the deployment and environment docs).
+- **Phase 10 commit on `origin/main`:** `665e590` (GitHub REST, 2026-12-14). `main` is **4 commits behind** the feature branch.
+- The local `main` ref is stale (`5db9b69`, the initial commit). Use `origin/main`.
+- Push: the feature branch on GitHub is at `8af7c90`. No other push was made by Echo.
+
+### Deployment
+**Not deployed.** Echo verified no Netlify site, no hosted Supabase project, no Google OAuth client and no hosted migration. [Not verified: whether the owner has created any of these; no access from this session.] `main` does not yet contain the staff-name migration (`20261221000001`), test 46, the `pgcrypto` change or the deployment checklist. The owner must authorize the merge before Netlify deploys `main`.
+
+### Known limitations and gaps
+Required but missing, or not verifiable from the repository:
+
+1. **Deployment: not done** (owner work, see below). Merging the feature branch into `main` is needed first.
+2. **Interview screenshots: missing** (`docs/DEMONSTRATION_CHECKLIST.md` 1–5). Five saved answers exist in `docs/evidence/interviews/` (verified to exist). No screenshot exists in the repository, and none was made up.
+3. **Demo screenshots: missing** for items 6–8, 12, 14–21, 23, 24 and 25:
+   - 6–7 (GitHub browse, knowledge example) are not captured;
+   - 8 and 19 need the hosted site;
+   - 12 has only the AI-off banner (`10-hotel-agents-ai-off.png`), not a chat;
+   - 14–17 need the key and the GitHub token;
+   - 18 needs Netlify;
+   - 20–21 need a device and HTTPS;
+   - 23 has no Playwright report in the repository;
+   - 24–25 (the Phase 10 screens and the approval card): none exists.
+   Items with local captures in `docs/evidence/local-demo/`: 9 (`04-dashboard-weather.png`), 10 (`05`–`08`), 11 (`09-housekeeping-after-checkout.png`), 13 (`12-console-agent-list.png`) and 22 (`11-non-admin-denied-agents.png`). Items 1–5 have no screenshot (see item 2).
+4. **Live AI not verified:** no real Claude call, including the Phase 10 tools. The hotel-agent live script (21/21) is mocked and does not exercise the Phase 10 tools.
+5. **GitHub commit and Netlify redeploy not verified:** mocked only.
+6. **Google sign-in not verified end to end** (the redirect is skipped locally).
+7. **Real devices not verified:** iPhone and Android installation and the offline check (need HTTPS, so after the deploy). WebKit and Safari were not tested.
+8. **Knowledge examples not re-run in this audit.** The last recorded result is 31 passed, 0 failed, 5 not executable (Quinn, earlier on 2026-12-14). Kai should re-run `python3 scripts/run_knowledge_examples.py` before the commit.
+9. **Playwright, PWA, demo and live suites** are not re-run by Echo. Their numbers are in Final verification (pending).
+10. **`CLAUDE.md` is stale:** its "Current phase" still says Phases 1–7 are complete and Phase 8 is blocked. It was not edited, because it is the project rules file; Kai or the owner should update it.
+11. **`docs/COLLABORATION.md`** (Phase 10 section) and the Phase 10 "Commits" note predate the confirmation of `665e590`. Not edited.
+12. **Free-plan limits and credit figures** in `DEPLOYMENT.md` were not re-read. The cited vendor pages returned HTTP 200 in the external check, but their figures are unverified as of today.
+13. **Review of `DEPLOYMENT.md`, `ENVIRONMENT.md`, `SECURITY.md` and `8af7c90`:** pending Vera, as the owner asked (see Peer reviews).
+14. **Hosted Supabase behaviour** (Vault, extensions on the hosted plan, the `db push --remote` result, the auth limits) is not verified. `DEPLOYMENT.md` lists these as unverified too.
+15. **Team A subagents in a new session** (ASSIGNMENT_CHECKLIST row 7): the owner confirms this (INTERVIEWS.md, "Optional").
+16. Open items already listed in the Phase 10 section (concurrent stock races, a property with stock history, forecast accuracy, L6 free-text personal data, the Vera residuals N1 and N2) still apply.
+
+### Required owner actions
+Nothing below has been done. Kai and Echo cannot do them.
+
+**A. Deploy (DEPLOYMENT.md; free accounts only; no secrets in chat)**
+1. Authorize the merge of `claude/wizardly-newton-irlke2` into `main` (4 commits; the merge is the owner's decision).
+2. Steps 1–3: accounts (Supabase Free, Netlify Free), the Supabase project, the extension check.
+3. Step 4: `npx supabase db push --remote --dry-run`, then `npx supabase db push --remote`.
+4. Step 5: Netlify import from GitHub, branch `main`, the four `VITE_*` and `SUPABASE_*` variables (not marked secret), deploy; leave deploy previews off.
+5. Step 6: Supabase Auth Site URL and redirect URLs. Step 7: Google sign-in (optional).
+6. Step 8: first sign-up (Supabase's built-in email is limited; see step 8). Step 9: promote the super administrator once, with `supabase/manual/promote-super-admin.sql`.
+7. Step 10: create the hotel with demo data. Step 11: `node scripts/verify_deploy.mjs https://<site>.netlify.app`. Step 12: the four manual checks.
+8. Steps 13–14 (optional): live AI (a paid choice, with the spend caps in ENVIRONMENT.md) and the GitHub token for the console. Step 15: keep it running for demos.
+9. After the HTTPS deploy: install on an iPhone and an Android phone, and run the offline check (DEMONSTRATION_CHECKLIST 20–21).
+
+**B. Screenshots (DEMONSTRATION_CHECKLIST.md)**
+- Interviews 1–5: screenshots of the conversations (the saved answers exist).
+- 6–7: the repository browse on GitHub and a knowledge example.
+- 8, 19: the hosted site. 18: the Netlify Deploys page.
+- 12, 14–17: after the key and the token (live AI off, so no capture is possible before then).
+- 20–21: the phone install and the offline check.
+- 23: the Playwright report (`npx playwright test --trace off --reporter=html`).
+- 24–25: the Phase 10 screens and the approval card (no capture exists yet).
+
+**C. Rehearsal:** run `DEMO_SCRIPT.md` end to end, including Section 7A and Section 9a, and check the Plan B lines.
+
+**D. Decisions and checks:**
+- Confirm that Team A agents load in a new Claude Code session (ASSIGNMENT_CHECKLIST row 7).
+- Live AI on or off (ADR-013); if on, the console target branch (`GITHUB_BRANCH`).
+- ADR-018: nothing is to be pursued (Phase 11 cancelled). Any future payments, subscriptions or channel work needs a new owner decision.
+
+### Next phase
+- No phase is scheduled (ROADMAP).
+- Sequence: owner authorizes the merge and deploys (A) → Echo or Kai checks the live URL with `verify_deploy.mjs` → owner captures screenshots (B) → rehearsal (C) → Kai's finalisation commit after the secret scan, and the push → owner's merge authorization for `main`.

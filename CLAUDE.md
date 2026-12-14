@@ -8,14 +8,17 @@ HotelSync is an AI-first, multi-tenant hotel property management system (PMS). I
 Demo property: **HotelSync Grand Hotel** (fictional; demo data only, never real guest data).
 
 ## Current phase
-- **Phases 1–7 are complete locally:**
+- **Phases 1–10 and the finalisation are complete locally and on `main`:**
   - research and the development agent team;
   - the application foundation;
   - core hotel management;
   - the hotel operations agents;
   - the Development Agent Console;
-  - the PWA and public pages.
-- **Phase 8 (deployment) is blocked on the owner's Netlify/Supabase accounts and keys.**
+  - the PWA and public pages;
+  - signed AI usage and deployment hardening (Phase 8), the local demo and verification (Phase 9);
+  - the free in-app operations expansion (Phase 10) and staff names (member directory).
+- **Deployment is prepared but not done:** the owner follows `docs/DEPLOYMENT.md` (free Netlify and Supabase tiers).
+- Phase 11 (payments, channels, Safari) was cancelled by the owner; ADR-018 stays Proposed. No new features without the owner.
 - The interview screenshots are still the owner's task (`docs/INTERVIEWS.md`).
 - Status lives in `docs/PROGRESS.md`, `docs/ROADMAP.md` and `docs/ASSIGNMENT_CHECKLIST.md`.
 

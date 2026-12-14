@@ -15,9 +15,9 @@ HotelSync is both a hotel PMS designed to become a commercial SaaS product and a
 > - the Development Agent Console;
 > - the PWA and the public pages.
 >
-> Phase 8 (cost controls, hardening and deployment preparation) is prepared. Phase 9 (the university demonstration) is in progress: the presenter script is [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+> Phase 8 (cost controls, hardening and deployment preparation) is done. Phase 9 (the university demonstration) has its materials ready; the presenter script is [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). Phase 10 (free in-app operations: work orders, inventory, shifts, forecast, reports, staff names) is complete locally. Phase 11 (commercial payments and channels) was cancelled by the owner before any code; see [docs/DECISIONS.md](docs/DECISIONS.md) ADR-018.
 >
-> **It is not deployed yet.** The hosted site waits on the owner's free Netlify and Supabase accounts. Claude and GitHub have been exercised only with mocks until the owner sets the keys in Netlify. See [docs/PROGRESS.md](docs/PROGRESS.md).
+> **It is not deployed yet.** The hosted site waits on the owner's free Netlify and Supabase accounts; the steps are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Claude and GitHub have been exercised only with mocks until the owner sets the keys in Netlify. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## What's here
 | Path | Contents |
@@ -49,7 +49,7 @@ npm run dev                 # http://127.0.0.1:5173
 ```
 Local sign-up confirmation emails arrive in Mailpit at http://127.0.0.1:54324.
 
-`npm run dev` serves the single-page app only. The `/api/*` Functions (weather, hotel agents, development console) need a Functions host. The working local command for that is still being established; see the TODO in [docs/DEMONSTRATION_CHECKLIST.md](docs/DEMONSTRATION_CHECKLIST.md).
+`npm run dev` serves the single-page app only. The `/api/*` Functions (weather, hotel agents, development console) need a Functions host. The local Functions host is `npm run build && node scripts/dev-functions.mjs` (add `NODE_USE_ENV_PROXY=1` behind a proxy), at http://127.0.0.1:8888. Its limits are in [docs/DEMONSTRATION_CHECKLIST.md](docs/DEMONSTRATION_CHECKLIST.md) ("Running the demo locally").
 
 ## Tests
 ```bash

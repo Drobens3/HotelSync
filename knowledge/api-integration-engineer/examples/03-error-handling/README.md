@@ -19,11 +19,11 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 12:27 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 13:16 UTC** (exit code 0):
 
 ```text
 GET https://api.open-meteo.com/v1/forecast?latitude=999&longitude=-80.13&current=temperature_2m
-{"reason":"Latitude must be in range of -90 to 90°. Given: 999.0.","error":true}
+{"error":true,"reason":"Latitude must be in range of -90 to 90°. Given: 999.0."}
 HTTP 400
 GET https://api.open-meteo.com/v1/forecast?latitude=25.79&longitude=-80.13&current=not_a_variable
 {"error":true,"reason":"Invalid value: Cannot initialize SurfacePressureAndHeightVariable<VariableAndPreviousDay, VariableOrSpread<ForecastPressureVariable>, ForecastHeightVariable> from invalid String value not_a_variable"}

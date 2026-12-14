@@ -20,9 +20,10 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 12:27 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 13:16 UTC** (exit code 0):
 
 ```text
+psql:example.sql:5: NOTICE:  role "postgres" has already been granted membership in role "hs_app" by role "postgres"
 psql:example.sql:6: NOTICE:  schema "ex_folio" does not exist, skipping
 --- Post room charge $189.00 + 12% tax (basis points 1200, half-up) + payment $100
 --- Retry the same payment (expect ERROR: duplicate key ... idempotency)

@@ -21,17 +21,17 @@ Passes only if the real output contains every one of these strings:
 
 ## Actual output
 
-Recorded automatically at **2026-12-14 12:27 UTC** (exit code 0):
+Recorded automatically at **2026-12-14 13:16 UTC** (exit code 0):
 
 ```text
-(node:28986) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(node:29240) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
 (Use `node --trace-warnings ...` to show where the warning was created)
 PASS service worker registered and controlling the page (Pixel 7 emulation, Chromium)
 PASS /api/* responses are not in Cache Storage. Cached: [ '/', '/index.html', '/offline.html', '/manifest.webmanifest' ]
 PASS offline indicator shown: offline
 PASS uncached page offline → fallback: "You are offline"
 PASS API call offline fails honestly: network error: Failed to fetch
-(node:28952) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(node:29229) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
 (Use `node --trace-warnings ...` to show where the warning was created)
 ```
 

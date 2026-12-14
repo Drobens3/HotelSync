@@ -31,6 +31,7 @@ Owner: Vera (security-engineer). The Phase 3 baseline was reviewed on 2026-12-14
 | 2026-12-14 | Vera | Phase 10 re-review: fixes for P10-L1–L5/I1 and the Phase 10 UI | **GO with conditions.** Fixes hold; UI clean (plain-text rendering, no costs to housekeeping, role gating matches the database). New lows P10-F1–F3, info P10-Ia–Ic |
 | 2026-12-14 | Vera | Phase 10 final re-check: fixes for P10-F1–F3, Ib, Ic | **GO with conditions.** Reject authorization, revokes and the card walker sound (walker bounded by the 4,000-byte args cap). New lows P10-R1 (regression), P10-R2; info P10-I-1 |
 | 2026-12-14 | Vera | Phase 10 final check of `20261220000005` (R1, R2, I-1) | **GO for Phase 10.** All three fixed; `post_entry` and the stock-movement function changed only in the intended argument (body diffs); no regression of earlier fixes. Residuals N1 (low, documented) and N2 (info, fails closed) |
+| 2026-12-14 | Vera | Finalisation: member directory (`20261221000001`) and the rewritten DEPLOYMENT.md / ENVIRONMENT.md | **GO.** Directory: tenant isolation, grants and no email leak verified by probes; L1 accepted (former email prefix after an email change), L2 fixed (role shown with names). Deployment docs: M1 fixed (never add demo users to the Supabase organization), L1–L3 and I1–I3 wording fixed |
 
 ### Phases 4–7 findings and status
 | # | Finding | Status |

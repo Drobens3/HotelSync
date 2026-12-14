@@ -20,7 +20,7 @@ Read this before you present. The honest position on 2026-12-14 is:
 | Open-Meteo weather | **Live call verified** against the real API. The in-app card needs a Functions host (see Section 4) | PROGRESS Phases 4–7 and 8 (live tests PASSED) |
 | Google sign-in | **Not verified end to end.** The redirect to Google is skipped locally | PROGRESS Phase 3 |
 | Real iPhone or Android install | **Not verified.** Owner task | [DEMONSTRATION_CHECKLIST.md](DEMONSTRATION_CHECKLIST.md) items 20–21 |
-| Phase 10 operations screens (work orders, inventory, shifts, forecast, reports) and their agent tools | **Complete locally; not deployed.** Vera's final verdict is GO for Phase 10 and Quinn's final run is recorded (22 SQL files, 1,371 checks; Playwright 48 passed, 1 skipped). Staff are shown by name and role ("Maya Torres · Owner"); members without a chosen name show a role and a short id | [PROGRESS.md](PROGRESS.md) Phase 10, [DECISIONS.md](DECISIONS.md) ADR-017 |
+| Phase 10 operations screens (work orders, inventory, shifts, forecast, reports) and their agent tools | **Complete locally; not deployed.** Vera's final verdict is GO for Phase 10 and Quinn's final run is recorded (22 SQL files, 1,371 checks; Playwright 48 passed, 1 skipped; 23 SQL files after test 46 in the finalisation run). Staff are shown by name and role ("Maya Torres · Owner"); members without a chosen name show a role and a short id | [PROGRESS.md](PROGRESS.md) Phase 10, [DECISIONS.md](DECISIONS.md) ADR-017 |
 | Payments, subscriptions, channel integrations | **Not built, deliberately deferred** (owner scope: free in-app only). Do not present them as features | [DECISIONS.md](DECISIONS.md) ADR-018 (Proposed) |
 | Interview screenshots | **Owner's task.** The answers are saved as Markdown | [INTERVIEWS.md](INTERVIEWS.md), `docs/evidence/interviews/` |
 
@@ -270,7 +270,7 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 
 **Say:** "Tenant isolation is enforced in the database and in the API, not only in the screens. AI is off until the owner switches it on, and every call is reserved against a signed daily cap before it starts."
 
-**Plan B:** [SECURITY.md](SECURITY.md) has the control table and the review log. The SQL test results are recorded as **688 checks in 17 files** (PROGRESS Phase 8) and **1,371 checks in 22 files** (PROGRESS Phase 10 final run).
+**Plan B:** [SECURITY.md](SECURITY.md) has the control table and the review log. The SQL test results are recorded as **688 checks in 17 files** (PROGRESS Phase 8) and **1,371 checks in 22 files** (PROGRESS Phase 10 final run), then **23 files** after the staff-name test 46 (PROGRESS Finalisation).
 
 **Limits to say out loud:** RLS and the caps are tested locally, not on the hosted project (SECURITY.md "Not yet tested"). Vault on a hosted project is not verified. Concurrency of the caps was reviewed by reading code, not load-tested.
 
@@ -298,7 +298,7 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 **Show** (run a command only if it is quick; otherwise show the recorded results)
 - `npm test` (Vitest, mocked Supabase and Claude): recorded **596 passed** (30 files; Phase 10 final run).
 - `npm run typecheck` and `npm run build`: recorded clean and built.
-- `bash supabase/tests/run.sh` (after `npx supabase db reset`): recorded **22 files, 1,371 checks, 0 failed** (Phase 10 final run).
+- `bash supabase/tests/run.sh` (after `npx supabase db reset`): recorded **22 files, 1,371 checks, 0 failed** (Phase 10 final run). Finalisation: **23 files, 0 failed** after `46_member_directory.sql` was added (Kai's run); the check total for the 23 files is in PROGRESS "Finalisation", final verification.
 - `npx playwright test --trace off`: recorded **48 passed, 1 skipped of 49** (Phase 10 final run). The skip is the Google redirect.
 - `python3 scripts/check_netlify_toml.py`: recorded **31 passed, 0 failed**. Re-run on 2026-12-14 by Echo.
 - `python3 scripts/validate_docs.py` and `python3 scripts/check_required_files.py`: 0 broken links; 44/44 required paths. Re-run on 2026-12-14 by Echo.
@@ -316,7 +316,7 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 
 **Show**
 - `docs/ASSIGNMENT_CHECKLIST.md`: the status of each requirement, with the items waiting on the owner.
-- `docs/ROADMAP.md`: Phase 8 is prepared and waits on deployment. Phase 9 is in progress. Phase 10 (free in-app operations, ADR-017) is in progress, with payments, subscriptions and channel integrations deferred (ADR-018).
+- `docs/ROADMAP.md`: Phase 8 is prepared and waits on deployment. Phase 9's materials are ready; the rehearsal and screenshots are open. Phase 10 (free in-app operations, ADR-017) is complete locally. Phase 11 (commercial parts) was cancelled by the owner before any code; payments, subscriptions and channel integrations stay deferred (ADR-018, Proposed).
 
 **Say:** "Here is what works now, locally and tested. Here is what needs the owner's accounts and keys: the hosted site, the live AI calls, the GitHub token, Google sign-in and the phone installs. We have not claimed any of those as working."
 
@@ -356,5 +356,5 @@ Section 7A takes 0:45 and is paid for by shorter Sections 8, 9 and 11, so the to
 - "Every test passes": say which suite, which environment, and that it is a recorded result when that is what it is.
 - "The forecast predicts revenue" or "is accurate": it is a labelled estimate, not validated against real bookings (ADR-017).
 - "Every staff member is named": only members who set a display name are; others show a role and a short id.
-- "Phase 10 is complete" or "deployed": it is in progress until the final verification and commit are recorded in PROGRESS.md.
+- "Deployed" or "live": not until the owner's deploy and `node scripts/verify_deploy.mjs <url>` are recorded. Phase 10 is complete locally; say so, and do not say "deployed".
 - "Payments, subscriptions or channel integrations work": they are deferred (ADR-018).
