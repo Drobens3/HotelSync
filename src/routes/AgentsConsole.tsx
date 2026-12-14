@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import clsx from "clsx";
-import { Bot, ExternalLink, GitCommitHorizontal, RefreshCw, Send, ShieldCheck } from "lucide-react";
+import { Bot, ExternalLink, GitCommitHorizontal, RefreshCw, Send, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Alert, Button, Card, Loading, PageHeader, TextField } from "../components/ui";
 import {
   ApiError,
   devConsoleApi,
+  isExecutableCodePath,
   type ConsoleConfig,
   type DeployStatus,
   type DevAgentSummary,
@@ -39,6 +40,8 @@ interface ChatLine {
   role: "user" | "assistant" | "system";
   text: string;
   proposalId?: string;
+  /** Server validation reasons when the agent's proposal was refused (nothing was stored). */
+  rejected?: string[];
 }
 interface ChatState {
   conversationId?: string;
@@ -209,7 +212,7 @@ function ChatPanel({
     onChat({ ...chat, lines });
     try {
       const r = await devConsoleApi.chat(agent.id, text, chat.conversationId);
-      const next: ChatLine[] = [...lines, { role: "assistant", text: r.reply, proposalId: r.proposal?.id }];
+      const next: ChatLine[] = [...lines, { role: "assistant", text: r.reply, proposalId: r.proposal?.id, rejected: r.proposal_rejected?.reasons }];
       onChat({ conversationId: r.conversation_id, lines: next });
       onSpent(r.budget.spent_micro_usd);
       setMessage("");
@@ -235,6 +238,7 @@ function ChatPanel({
           <li key={i} className={clsx("whitespace-pre-wrap rounded-xl px-3 py-2 text-sm", l.role === "user" ? "bg-surface-2" : "border border-line")}>
             <span className="block text-xs font-semibold text-muted">{l.role === "user" ? "You" : agent.name}</span>
             {l.text}
+            {l.rejected && l.rejected.length > 0 && <RefusedReasons className="mt-2" reasons={l.rejected} intro="Proposal refused by server validation. Nothing was stored or committed." />}
           </li>
         ))}
       </ol>
@@ -289,6 +293,32 @@ export function DiffView({ diff }: { diff: string }) {
   );
 }
 
+/** Server validation failures, one reason per line (each reason names the file and, for content, the line). */
+export function RefusedReasons({ reasons, intro, className }: { reasons: string[]; intro: string; className?: string }) {
+  return (
+    <div role="alert" className={clsx("whitespace-normal rounded-xl border border-danger bg-danger-bg px-4 py-3 text-sm text-danger-fg", className)} data-testid="proposal-refused">
+      <p className="font-semibold">{intro}</p>
+      <ul className="mt-1 list-disc space-y-1 pl-5">
+        {reasons.map((r, i) => (
+          <li key={i} className="break-words">
+            {r}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Shown on proposals that change files bundled into the app (.ts/.tsx): they run with the user's session. */
+export function ExecutableCodeBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-line bg-warn-bg px-3 py-1 text-sm font-semibold text-warn-fg" data-testid="executable-badge">
+      <TriangleAlert className="size-4" aria-hidden="true" />
+      Contains executable code — review carefully
+    </span>
+  );
+}
+
 const STATUS_TEXT: Record<string, string> = {
   pending: "Pending review",
   approved: "Approved — committing",
@@ -325,6 +355,8 @@ function ProposalPanel({ id, config, onChanged }: { id: string; config: ConsoleC
   const sha = p.proposal_sha256;
   const confirmCode = sha.slice(0, 8);
   const canApprove = p.status === "pending" && config.github_configured && detail.validation.ok && confirm.trim().toLowerCase() === confirmCode;
+  const isCode = (f: { path: string; executable_code?: boolean }) => f.executable_code ?? isExecutableCodePath(f.path);
+  const hasCode = detail.files.some(isCode);
 
   async function approve() {
     setBusy("approve");
@@ -372,10 +404,20 @@ function ProposalPanel({ id, config, onChanged }: { id: string; config: ConsoleC
           <h2 className="text-lg font-semibold">Proposal: {p.title}</h2>
           <p className="mt-1 whitespace-pre-wrap text-sm">{p.summary}</p>
         </div>
-        <span className="rounded-full border border-line px-3 py-1 text-sm font-medium" data-testid="proposal-status">
-          {STATUS_TEXT[p.status] ?? p.status}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {hasCode && <ExecutableCodeBadge />}
+          <span className="rounded-full border border-line px-3 py-1 text-sm font-medium" data-testid="proposal-status">
+            {STATUS_TEXT[p.status] ?? p.status}
+          </span>
+        </div>
       </div>
+      {hasCode && (
+        <p className="mt-2 text-sm" data-testid="executable-note">
+          This proposal changes TypeScript/TSX that is bundled into HotelSync and runs in the browser with the signed-in user&rsquo;s session.
+          Server checks refuse known-dangerous patterns (network calls, storage and cookie access, script injection, external URLs,
+          imports outside the allowed folders), but they are not a sandbox: read every added line before approving.
+        </p>
+      )}
       <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
         <div>
           <dt className="inline text-muted">SHA-256: </dt>
@@ -402,9 +444,7 @@ function ProposalPanel({ id, config, onChanged }: { id: string; config: ConsoleC
         </Alert>
       )}
       {!detail.validation.ok && (
-        <Alert className="mt-3">
-          This proposal fails server validation and cannot be approved: {detail.validation.problems.join("; ")}
-        </Alert>
+        <RefusedReasons className="mt-3" intro="This proposal fails server validation and cannot be approved:" reasons={detail.validation.problems} />
       )}
 
       <h3 className="mt-4 font-semibold">Files ({detail.files.length})</h3>
@@ -413,6 +453,7 @@ function ProposalPanel({ id, config, onChanged }: { id: string; config: ConsoleC
           <li key={f.path}>
             <p className="mb-1 font-mono text-sm">
               {f.action === "create" ? "Create" : "Update"} {f.path} <span className="text-muted">({f.bytes} bytes)</span>
+              {isCode(f) && <span className="ml-2 font-sans font-semibold text-warn-fg">· Executable code</span>}
             </p>
             {!f.base_available && <p className="mb-1 text-sm text-muted">Current file content was not available; the diff is shown against an empty file.</p>}
             <DiffView diff={f.diff} />

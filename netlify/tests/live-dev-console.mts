@@ -87,6 +87,16 @@ Object.assign(process.env, {
 });
 delete process.env.NETLIFY_API_TOKEN;
 delete process.env.AI_DAILY_BUDGET_CENTS_DEV_AGENTS;
+// Live-AI switch on for this process only (Claude is the loopback MOCK). Throwaway signing secret: stored in the
+// LOCAL Vault for this run and removed in the cleanup (ADR-016).
+process.env.AI_LIVE_ENABLED = "true";
+const SIGNING = randomBytes(24).toString("hex");
+process.env.AI_USAGE_SIGNING_SECRET = SIGNING;
+if (psql("select count(*) from vault.secrets where name = 'ai_usage_signing_secret'") !== "0") {
+  console.error("Refusing to run: the local Vault already holds ai_usage_signing_secret (not created by this script).");
+  process.exit(2);
+}
+psql(`select vault.create_secret('${SIGNING}', 'ai_usage_signing_secret', 'live-dev-console test run')`);
 
 const tmp = mkdtempSync(join(tmpdir(), "hs-promote-"));
 let admin: Awaited<ReturnType<typeof newUser>> | undefined;
@@ -205,6 +215,7 @@ try {
     psql(`delete from public.ai_usage where user_id in (${ids})`);
     psql(`delete from auth.users where id in (${ids})`);
   }
+  psql("delete from vault.secrets where name = 'ai_usage_signing_secret'");
   const left = psql("select count(*) from public.profiles where platform_role = 'super_admin'");
   console.log(`cleanup: test users demoted and deleted; super_admin count now ${left}`);
   rmSync(tmp, { recursive: true, force: true });

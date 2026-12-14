@@ -147,10 +147,10 @@ try {
 
   // 5c. Signed usage (ADR-016): every Claude call made above was recorded with a valid server signature.
   check("every mocked Claude call was recorded as signed usage", psql(`select count(*) from public.ai_usage where organization_id = '${orgId}' and nonce is not null`) === String(mock.requests.length), `${mock.requests.length} calls`);
-  const before = mock.requests.length;
+  const callsBefore = mock.requests.length;
   process.env.AI_LIVE_ENABLED = "false";
   const off = await postChat(owner.token, { organization_id: orgId, property_id: propertyId, agent_id: "concierge", message: "weather?" });
-  check("with the live switch off: 503 and no Claude call", off.status === 503 && mock.requests.length === before, `${off.status}`);
+  check("with the live switch off: 503 and no Claude call", off.status === 503 && mock.requests.length === callsBefore, `${off.status}`);
   process.env.AI_LIVE_ENABLED = "true";
 
   // 6. Tenant isolation: another org's user sees no proposals.

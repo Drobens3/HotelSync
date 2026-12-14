@@ -14,7 +14,8 @@ POST /api/dev-agents/chat ───────────────▶ requi
                                            GET ref + allow-listed files ───────▶ GitHub (read only)
                                            Messages API, tool propose_code_change ▶ Claude
                                            re-validate tool input: schema,
-                                             allow-list, size, secret patterns
+                                             allow-list, size, secret patterns,
+                                             content security rules (codeSafety.ts)
                                            create_dev_proposal RPC  → Postgres (status pending,
                                              sha256 over canonical JSON, base commit, 24 h expiry)
 ◀──────────── reply + proposal summary
@@ -22,7 +23,8 @@ GET /api/dev-agents/proposals/:id ───────▶ fetch base files at b
 ◀──────────── unified diff (server-computed)
 type first 8 hash chars, click
 POST …/:id/approve {sha256} ─────────────▶ GitHub configured? (503 if not; approval NOT consumed)
-                                           re-validate stored payload (allow-list, secrets, canonical)
+                                           re-validate stored payload (allow-list, secrets,
+                                             content rules, canonical); again after consuming
                                            approve_proposal RPC: atomic, single-use, hash-bound
                                            GET ref; if branch moved: proposal files unchanged? else STALE
                                            GET commit → POST blobs → POST tree(base_tree)
@@ -63,7 +65,9 @@ GET …/:id/deploy ────────────────────�
 | The approval is bound to the SHA-256 of the exact stored canonical bytes. Postgres computes the hash itself. Approval is single-use (`update … where status='pending'`), expires after 24 h, and rejection is final | `dev_approve_proposal_impl`; SQL test 21 |
 | One commit or none. The tree is built on top of `base_tree` and the ref is updated with `force:false`. A 409 or 422 marks the proposal `stale` and is never retried | `github.ts`, `commitApproved` |
 | Stale rule. If the branch moved since the proposal, the commit goes ahead only if every proposed file still has the same blob SHA as at the base commit; otherwise the proposal is `stale` | `commitApproved` |
-| Repository text is sent to Claude inside `<untrusted_repository_file>`. The rules say it is data, that the agent can only propose, and that it must never claim to have committed | `claude.ts` |
+| Repository text is sent to Claude inside `<untrusted_repository_file>`. The rules say it is data, that the agent can only propose, and that it must never claim to have committed. Any wrapper-like tag inside the file (opening or closing, any case or spacing, also the full-width bracket) has its bracket replaced with `‹`, so a file cannot end its wrapper early (Vera L5) | `claude.ts`, `defangRepositoryText` in `handlers.ts` |
+| Content security validation of every proposed file (Vera M5, see below). Runs at proposal time, on the detail view, before the approval is consumed and again on the exact approved payload | `codeSafety.ts`, `proposal.ts`, `revalidateFiles` in `handlers.ts` |
+| The UI marks proposals that change `.ts`/`.tsx` with "Contains executable code — review carefully" and lists every validation reason when a proposal is refused | `AgentsConsole.tsx` |
 | Audit: `dev_proposal.created/approved/approve_refused/rejected/expired/committed/stale/failed/deploy_state` in `audit_logs` | definer RPCs |
 | Budget (ADR-013). A worst-case estimate is checked against `AI_DAILY_BUDGET_CENTS_DEV_AGENTS` before every call, and usage is recorded in `ai_usage` (`agent_kind='dev'`) | `handlers.ts`, `models.ts` |
 | Secrets never reach the browser. Responses return only booleans and the owner/repo/branch target | `config.ts#publicConfig` |
@@ -72,6 +76,27 @@ GET …/:id/deploy ────────────────────�
 - The research doc and the skill say "head ≠ base → stale".
 - Kai's task allows a commit when the branch moved but none of the proposal's files changed. The diff the owner approved is then still exactly what lands, and other agents commit often enough that the strict rule would make almost every proposal stale.
 - The commit's parent is then the new head, not the base.
+
+## Content security validation (Vera M5)
+
+Owner decision (2026-12-14): `.tsx`, `.md` and `.json` stay editable "with strict path restrictions, security validation, diff previews, and mandatory human approval". Allow-listed TSX is bundled into the SPA and runs same-origin with the signed-in user's Supabase session, so the server refuses content, not only paths. Every reason names the file and, where possible, the line; the reasons never echo file content beyond an import specifier or JSON key.
+
+**Code (`.tsx`, and any `.ts/.js` variant should the allow-list ever include one).** Refused:
+- Network and exfiltration: `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, `postMessage`, workers/service workers/worklets, `Image`/`Audio`/`FontFace`, `new Request`, resource hints (`preinit`, `preload`, `preconnect`), CSS `url()`.
+- Dynamic code: `eval`, `Function`/`new Function`, `constructor`, prototype/reflection APIs, dynamic `import()`, `import.meta`, `require()`, `setTimeout`/`setInterval` without an inline arrow function.
+- Session and browser state: `window`, `globalThis`, `document` (so `document.cookie`), `navigator`, `localStorage`, `sessionStorage`, `indexedDB`, cookies, `self/top/parent/frames`, the global `location` (assignment or `location.href`), `window.open`/`open()`, `history.pushState`, `process.env`, and the words `supabase`, `access_token`, `refresh_token`, `getSession`.
+- HTML/script injection: `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML`/`document.write`/`DOMParser`, `createElement`, `srcDoc`, script/iframe/object/embed/frame/base/meta/style/link/form elements (also as string literals), `formAction`, DOM escape hatches (`ownerDocument`, `defaultView`, `event.view`, `opener`).
+- URLs: any absolute URL (`http(s):`, `ws(s):`, `file:`, `blob:`, `scheme://`), protocol-relative `//host`, `data:` URLs, javascript-scheme and vbscript-scheme URLs (also when split by whitespace or escapes). The only exception is an exact `href="…"` to one of two attribution links: `https://open-meteo.com/` (Open-Meteo's CC BY 4.0 attribution, required by CLAUDE.md) and `https://creativecommons.org/licenses/by/4.0/` (the licence it names).
+- Obfuscation gadgets: `\u`/`\x` escapes, numeric HTML entities, `atob`/`unescape`/`fromCharCode`, `toString(36)`-style building, concatenated string literals, `.join("")`, calling a computed member (`obj[key](…)`).
+- Imports other than: `react`, `clsx`, `lucide-react`; relative imports that resolve to `src/components/{dashboard,marketing,weather}/<Name>(.tsx)` or `src/components/ui`; and `import type` from other `src/` modules (erased at compile time). `react-dom` is refused because React 19's `preinit` can load a script and presentational components do not need portals. `lib/supabase`, auth, `devConsole`, `hotelAgents`, `pwa`, env modules and anything outside `src/` (for example `netlify/`) are never importable, not even type-only. Every `import` keyword and every `from "…"` must belong to a recognised static import or re-export statement, so imports cannot be hidden in comments or split statements.
+
+**JSON (`public/content/**/*.json`).** Must parse; at most 50,000 bytes, 12 levels, 5,000 values and 5,000 characters per string; the top level is an object or array. Keys `scripts`, any `*dependencies`, `overrides`, `resolutions`, `workspaces`, `packageManager`, `engines`, `bin`, `exports`, `imports`, `publishConfig`, `pnpm`, `__proto__`, `constructor`, `prototype` are refused anywhere. Tool/package file names (`package.json`, `package-lock.json`, `tsconfig*.json`, `manifest.json`, …) are refused even inside the allowed folder; the root `package.json` is already denied by the path allow-list (`allowlist.ts` DENY, unit-tested). String values may not contain script markup or event handlers and may not be `javascript`/`vbscript`/`data`/`file`/`blob`, `http:` or protocol-relative URLs (after decoding entities and percent-encoding).
+
+**Markdown (`docs/**/*.md`, `public/content/**/*.md`).** Refused: raw script, iframe, frame, object, embed, applet, form and input controls, base, meta, link, style, svg, math, template and noscript tags (anywhere, including code blocks); `on…=`/`formaction`/`srcdoc` attributes; javascript-scheme and vbscript-scheme URLs anywhere (also entity-encoded); `data:`/`file:`/`blob:` targets in Markdown links, reference definitions, autolinks and HTML URL attributes. Measured false positives on the current repository: 3 of 34 `docs/**/*.md` files mention such tags in backticks and would be refused if an agent proposed an edit to them.
+
+**Anything else** is refused ("file type is not supported").
+
+**Limits.** These are conservative static text checks (comments and strings are scanned too), a defence-in-depth layer and **not a sandbox**. False positives are accepted; a determined attacker can still obfuscate code past regular expressions (for example by building property names from variables). Mandatory super_admin review of the server-computed diff, the executable-code warning, the path allow-list, the secret scan and the single-use, hash-bound approval all remain required. Changes to `codeSafety.ts` need Vera's review; it cannot be edited through the console (`netlify/**` is denied).
 
 ## Environment variables (Netlify UI, Functions scope)
 

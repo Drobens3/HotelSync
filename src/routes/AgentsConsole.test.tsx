@@ -123,6 +123,62 @@ describe("AgentsConsole", () => {
     expect(screen.queryByRole("button", { name: /approve and commit/i })).not.toBeInTheDocument();
   });
 
+  it("proposals changing .tsx show the 'Contains executable code' warning badge", async () => {
+    api.listProposals.mockResolvedValue({ proposals: [proposalRecord("pending")] });
+    api.getProposal.mockResolvedValue({ ...detail("pending"), files: [{ ...detail("pending").files[0], executable_code: true }] });
+    render(<AgentsConsole />);
+    await userEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByTestId("executable-badge")).toHaveTextContent("Contains executable code — review carefully");
+    expect(screen.getByTestId("executable-note")).toHaveTextContent(/not a sandbox/);
+    expect(screen.getByText(/· Executable code/)).toBeInTheDocument();
+  });
+
+  it("the badge is derived from the path when the server flag is absent, and absent for docs-only proposals", async () => {
+    api.listProposals.mockResolvedValue({ proposals: [proposalRecord("pending")] });
+    api.getProposal.mockResolvedValueOnce(detail("pending")); // .tsx path, no executable_code field
+    const { unmount } = render(<AgentsConsole />);
+    await userEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByTestId("executable-badge")).toBeInTheDocument();
+    unmount();
+    api.getProposal.mockResolvedValueOnce({ ...detail("pending"), files: [{ path: "docs/guide.md", action: "update", bytes: 10, base_available: true, diff: "", executable_code: false }] });
+    render(<AgentsConsole />);
+    await userEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByText("Proposal: Show 3 days")).toBeInTheDocument();
+    expect(screen.queryByTestId("executable-badge")).not.toBeInTheDocument();
+  });
+
+  it("a stored proposal failing validation lists every reason and cannot be approved", async () => {
+    const problems = [
+      "src/components/weather/WeatherCard.tsx: content refused: line 2: network request API `fetch` is not allowed; components must receive data through props",
+      "src/components/weather/WeatherCard.tsx: content refused: line 2: browser globals (window, globalThis, document, navigator, localStorage, sessionStorage, indexedDB) are not allowed",
+    ];
+    api.listProposals.mockResolvedValue({ proposals: [proposalRecord("pending")] });
+    api.getProposal.mockResolvedValue({ ...detail("pending"), validation: { ok: false, problems } });
+    render(<AgentsConsole />);
+    await userEvent.click(await screen.findByRole("button", { name: "Open" }));
+    const box = await screen.findByTestId("proposal-refused");
+    expect(box).toHaveAttribute("role", "alert");
+    expect(within(box).getAllByRole("listitem")).toHaveLength(2);
+    expect(box).toHaveTextContent("network request API `fetch`");
+    await userEvent.type(screen.getByLabelText(`Type ${SHA.slice(0, 8)} to confirm`), SHA.slice(0, 8));
+    expect(screen.getByRole("button", { name: /approve and commit/i })).toBeDisabled();
+  });
+
+  it("a proposal refused at creation shows the server's reasons in the chat", async () => {
+    api.chat.mockResolvedValue({
+      conversation_id: "c-1", reply: "Here is my proposal.\n\n[Console: the proposed change was REJECTED by server validation and not stored: ...]",
+      proposal: null, proposal_rejected: { reasons: ["src/components/weather/A.tsx: content refused: line 3: `dangerouslySetInnerHTML` is not allowed"] },
+      usage: { input_tokens: 1, output_tokens: 1, cost_micro_usd: 10 }, budget: { spent_micro_usd: 130_000, budget_micro_usd: 5_000_000 },
+    });
+    render(<AgentsConsole />);
+    await userEvent.type(await screen.findByLabelText(/Message to Sable/), "make it fancy");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+    const box = await screen.findByTestId("proposal-refused");
+    expect(box).toHaveTextContent("Proposal refused by server validation. Nothing was stored or committed.");
+    expect(box).toHaveTextContent("`dangerouslySetInnerHTML` is not allowed");
+    expect(api.getProposal).not.toHaveBeenCalled();
+  });
+
   it("approval is unavailable (with an explanation) when GitHub is not configured", async () => {
     api.listAgents.mockResolvedValue({ agents, config: { ...config, github_configured: false, github_target: null } });
     api.listProposals.mockResolvedValue({ proposals: [proposalRecord("pending")] });

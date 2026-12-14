@@ -263,3 +263,13 @@ describe("L5: repository file content cannot end its wrapper early", () => {
     expect(defangRepositoryText("＜/untrusted_repository_file>")).toBe("‹/untrusted_repository_file>");
   });
 });
+
+describe("the real console demo target stays editable", () => {
+  it("src/components/marketing/LandingFeatures.tsx passes the path allow-list and the content checks", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { validatePath } = await import("../allowlist.ts");
+    const path = "src/components/marketing/LandingFeatures.tsx";
+    expect(validatePath(path)).toBe("ok");
+    expect(checkContentSafety(path, readFileSync(path, "utf8"))).toEqual([]);
+  });
+});

@@ -39,7 +39,7 @@ export interface ProposalSummary {
   expires_at: string;
   status: string;
   base_commit_sha: string | null;
-  files?: { path: string; action: string; bytes: number }[];
+  files?: { path: string; action: string; bytes: number; executable_code?: boolean }[];
 }
 export interface ProposalRecord extends ProposalSummary {
   agent_id: string;
@@ -52,9 +52,12 @@ export interface ProposalRecord extends ProposalSummary {
 }
 export interface ProposalDetail {
   proposal: ProposalRecord;
-  files: { path: string; action: string; bytes: number; base_available: boolean; diff: string }[];
+  files: { path: string; action: string; bytes: number; base_available: boolean; diff: string; executable_code?: boolean }[];
   validation: { ok: boolean; problems: string[] };
 }
+/** Mirrors netlify/lib/devConsole/codeSafety.ts isExecutableCode (UX hint only; the server decides). */
+export const isExecutableCodePath = (path: string): boolean => /\.(tsx|ts|jsx|js|mjs|cjs|mts|cts)$/i.test(path);
+
 export interface ChatResult {
   conversation_id: string;
   reply: string;

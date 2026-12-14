@@ -7,7 +7,6 @@ import { posix } from "node:path";
 
 export const ALLOW: readonly RegExp[] = [
   /^src\/components\/(dashboard|marketing|weather)\/[\w.-]+\.tsx$/,
-  /^src\/pages\/(HowItWorks|Resources)\.tsx$/,
   /^docs\/[\w./-]+\.md$/,
   /^public\/content\/[\w./-]+\.(md|json)$/,
 ];
@@ -43,7 +42,6 @@ export function validatePath(p: unknown): PathVerdict {
 /** Human-readable allow-list summary for prompts and the UI. */
 export const ALLOWLIST_SUMMARY = [
   "src/components/dashboard/*.tsx, src/components/marketing/*.tsx, src/components/weather/*.tsx",
-  "src/pages/HowItWorks.tsx, src/pages/Resources.tsx",
   "docs/**/*.md (except docs/evidence/** and SECURITY.md)",
   "public/content/**/*.md and *.json",
 ];
