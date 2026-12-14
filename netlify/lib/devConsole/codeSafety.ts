@@ -16,10 +16,12 @@
 //     vbscript: anywhere, no data:/file:/blob: link destinations.
 //   - anything else: refused (the console only supports these types).
 //
-// LIMITS (be honest): this is a defence-in-depth layer, NOT a sandbox and NOT a parser. It scans raw text with
-// conservative regular expressions (comments and strings included, so false positives are expected and
-// accepted). A determined attacker can still obfuscate code past static checks (e.g. assembling property names
-// from variables). Mandatory super_admin review of the server-computed diff, the "executable code" warning in
+// LIMITS (be honest): this is a defence-in-depth layer, NOT a sandbox and NOT a full parser. It scans raw text
+// with conservative regular expressions and, since 2026-12-14, a fail-closed TS/TSX tokenizer (code view without
+// comments/strings/JSX text, computed-member-key checks, template-literal glue checks). False positives are
+// expected and accepted. Static checks cannot be complete: a variable key built at runtime from innocuous data
+// (e.g. picking characters by index and joining them with a space-free helper we did not anticipate) used as
+// `obj[k]` on an ordinary object can still reach `constructor` -> Function -> global scope. Mandatory super_admin review of the server-computed diff, the "executable code" warning in
 // the UI, the path allow-list, the secret scan and single-use hash-bound approval all remain required.
 // Changes to this file need Vera's review (it is console security code; it must also never be console-editable:
 // netlify/** is denied by the path allow-list).
@@ -139,7 +141,8 @@ const CODE_RULES: readonly Rule[] = [
   { re: /\b(window|globalThis|document|navigator|localStorage|sessionStorage|indexedDB|caches|cookieStore)\b/g, reason: "browser globals (window, globalThis, document, navigator, localStorage, sessionStorage, indexedDB) are not allowed" },
   { re: /\bcookies?\b/gi, reason: "cookie access is not allowed" },
   { re: /\b(self|top|parent|frames)\s*(\?\.|\.|\[)/g, reason: "global window aliases (self, top, parent, frames) are not allowed" },
-  { re: /(?<!(\.|\?\.)\s*)\blocation\b/g, reason: "the global `location` (window.location / location.href) is not allowed" },
+  // `location` is checked on the code view (CODE_VIEW_RULES) and as a literal computed key (checkComputedAccess),
+  // so UI copy such as "Prime location" in strings/JSX text is not refused.
   { re: /(?<!(\.|\?\.)\s*)\bopen\s*\(/g, reason: "`window.open` / global `open()` is not allowed" },
   { re: /\bhistory\s*\.\s*(push|replace)State\b/g, reason: "`history.pushState/replaceState` is not allowed" },
   { re: /\bprocess\s*\.\s*env\b/g, reason: "`process.env` is not allowed" },
@@ -244,12 +247,15 @@ interface CodeScan {
   error: { index: number; reason: string } | null;
 }
 
+// Plain fields (no constructor parameter properties, enums or namespaces): this module must stay loadable by
+// `node --experimental-strip-types`, which the live scripts use.
 class ScanError extends Error {
-  constructor(
-    readonly index: number,
-    readonly reason: string,
-  ) {
+  readonly index: number;
+  readonly reason: string;
+  constructor(index: number, reason: string) {
     super(reason);
+    this.index = index;
+    this.reason = reason;
   }
 }
 
@@ -262,7 +268,10 @@ class Tokenizer {
   private static readonly NAME = /[A-Za-z_$][\w$.:-]*/y;
   private static readonly ATTR = /[A-Za-z_$][\w$:-]*/y;
 
-  constructor(private readonly s: string) {
+  private readonly s: string;
+
+  constructor(s: string) {
+    this.s = s;
     this.out = s.split("");
   }
 
@@ -562,13 +571,16 @@ const SUSPICIOUS_ROOTS = new Set([
   "RegExp", "Error", "Map", "Set", "WeakMap", "WeakSet", "Iterator",
 ]);
 
+/** Property names refused as literal computed keys (`w["location"]`, `x['open']`). */
+const FORBIDDEN_LITERAL_KEYS = /^(location|open|top|parent|self|frames|opener|window|document|globalThis|ownerDocument|defaultView|view|target|currentTarget|nativeEvent|current|cookie|href|src|assign|replace|reload|navigator|history|\w*Storage|indexedDB|caches|fetch|eval|Function|constructor|prototype|__proto__|call|apply|bind)$/;
+
 /**
  * Computed member access `obj[key]`. Allowed keys: nothing (`T[]`), an integer, a plain string/template literal
  * without interpolation (its text is scanned by the raw rules), or a simple identifier / dotted property path
- * (optionally `+/- integer`). A variable key is additionally refused on suspicious roots, on the result of
+ * (optionally `+/- integer`). Literal keys naming navigation/window/DOM properties are refused. A variable key is additionally refused on suspicious roots, on the result of
  * another computed access, a call, a cast or a non-null assertion.
  */
-function checkComputedAccess(code: string, out: string[]) {
+function checkComputedAccess(code: string, raw: string, out: string[]) {
   for (let p = 0; p < code.length; p++) {
     if (code[p] !== "[") continue;
     let q = p - 1;
@@ -601,7 +613,14 @@ function checkComputedAccess(code: string, out: string[]) {
     }
     const key = code.slice(p + 1, e).trim();
     const literalKey = key === "" || /^\d+$/.test(key) || /^(["'`])\s*\1$/.test(key);
-    if (literalKey) continue;
+    if (literalKey) {
+      const keyText = raw.slice(p + 1, e).trim().replace(/^["'`]|["'`]$/g, "").trim();
+      if (FORBIDDEN_LITERAL_KEYS.test(keyText)) {
+        out.push(`line ${lineOf(code, p)}: computed member access with the literal key \`${keyText}\` is not allowed`);
+        return;
+      }
+      continue;
+    }
     const simpleKey = /^[A-Za-z_$][\w$]*(\s*\??\.\s*[A-Za-z_$][\w$]*)*(\s*[-+]\s*\d+)?$/.test(key);
     if (!simpleKey) {
       out.push(`line ${lineOf(code, p)}: computed member access with a built key (template literal, concatenation, call or expression) is not allowed; use a literal or a plain variable`);
@@ -648,7 +667,7 @@ const RAW_NAME_RULES: readonly Rule[] = [
 /** Lower-cased substrings refused inside any string/template/regex literal (catches `"xfetchx".slice(1, -1)`). */
 const LITERAL_SUBSTRINGS: readonly string[] = [
   "fetch", "constructor", "prototype", "__proto__", "ownerdocument", "defaultview", "globalthis", "localstorage",
-  "sessionstorage", "auth-token", "opener", "sendbeacon", "xmlhttprequest", "websocket", "eventsource", "postmessage",
+  "sessionstorage", "auth-token", "sendbeacon", "xmlhttprequest", "websocket", "eventsource", "postmessage",
   "indexeddb", "cookie", "innerhtml", "outerhtml", "supabase", "access_token", "refresh_token",
 ];
 
@@ -660,7 +679,7 @@ function checkTokens(content: string, out: string[]) {
   }
   for (const issue of scan.issues) out.push(`line ${lineOf(content, issue.index)}: ${issue.reason}`);
   applyRules(scan.code, CODE_VIEW_RULES, out);
-  checkComputedAccess(scan.code, out);
+  checkComputedAccess(scan.code, content, out);
   for (const lit of scan.literals) {
     const squashed = lit.text.replace(/\s+/g, "").toLowerCase();
     const hit = LITERAL_SUBSTRINGS.find((w) => squashed.includes(w));

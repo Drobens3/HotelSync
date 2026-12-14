@@ -311,7 +311,7 @@ export default function LandingFeatures({ features = FEATURES, tone = "calm", co
 describe("the console demo target stays editable", () => {
   it("a typical presentational component in src/components/marketing/ passes the path allow-list and the content checks", async () => {
     const { validatePath } = await import("../allowlist.ts");
-    const path = "src/components/marketing/LandingFeatures.tsx";
+    const path = "src/components/marketing/Example.tsx";
     expect(validatePath(path)).toBe("ok");
     expect(checkContentSafety(path, DEMO_TARGET)).toEqual([]);
   });
@@ -374,7 +374,7 @@ const POC4 = [
 ].join("\n");
 
 describe("bypass regressions (Vera PoCs and variants) are refused", () => {
-  const P = "src/components/marketing/LandingFeatures.tsx";
+  const P = "src/components/marketing/Example.tsx";
   it("PoC 2 (template-literal member names, Object.keys, w.location.href) is refused", () => {
     const r = checkContentSafety(P, POC2).join(" ");
     expect(r).toMatch(/template literal interpolation glued/);
@@ -418,6 +418,8 @@ describe("bypass regressions (Vera PoCs and variants) are refused", () => {
     ["for...in", "for (const k in o) use(k);"],
     ["member .open(", 'w.open("/x");'],
     ["member .location", "const l = w.location;"],
+    ["literal location key", 'const l = w["location"];'],
+    ["literal open key", "const o = w['open'];"],
     ["ownerDocument", "const d = node.ownerDocument;"],
     ["defaultView", "const w = d.defaultView;"],
     ["Storage name in a template", "const k = `${x}Storage`;"],
