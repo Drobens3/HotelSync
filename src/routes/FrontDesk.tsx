@@ -65,7 +65,12 @@ function ReservationTable({
                         {bal === undefined ? "—" : formatMoney(bal, r.currency)}
                       </td>
                     )}
-                    <td className="px-4 py-3">
+                    <td className="space-y-2 px-4 py-3">
+                      {showBalance && (
+                        <Link to={`/reservations/${r.id}`} className="inline-flex min-h-11 items-center font-semibold">
+                          View folio<span className="sr-only"> of {guestName(r.guest)}</span>
+                        </Link>
+                      )}
                       <ReservationActions reservation={r} role={role} propertyId={propertyId} businessDate={businessDate} balanceMinor={bal} onDone={onDone} />
                     </td>
                   </tr>

@@ -48,3 +48,15 @@ export function listTimeZones(): string[] {
     return ["America/New_York", "America/Chicago", "America/Los_Angeles", "Europe/London", "Europe/Paris", "UTC"];
   }
 }
+
+/** Add days to a date-only string (pure calendar arithmetic in UTC, no timezone shifts). */
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Whole nights between two date-only strings. */
+export function nightsBetween(checkIn: string, checkOut: string): number {
+  return Math.round((Date.parse(`${checkOut}T00:00:00Z`) - Date.parse(`${checkIn}T00:00:00Z`)) / 86_400_000);
+}
