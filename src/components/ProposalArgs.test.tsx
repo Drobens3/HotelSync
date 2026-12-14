@@ -18,14 +18,14 @@ const IMG = "<img src=x onerror=alert(1)>";
 const LINK = "[click](javascript:alert(1))";
 const lk = (x: Partial<ArgLookups> = {}): ArgLookups => ({
   rooms: new Map([["r1", "103"]]), workOrders: new Map([["w1", IMG], ["w2", LINK]]), items: new Map([["i1", { sku: "TOWEL-B", name: "Bath towel" }]]),
-  members: [{ user_id: "me-0001", role: "manager" }, { user_id: "hk-0002", role: "housekeeping" }], me: "me-0001", roleName: (r) => (r === "housekeeping" ? "Housekeeping" : "Manager"), ...x,
+  members: [{ user_id: "me-0001", role: "manager" }, { user_id: "hk-0002", display_name: "Liam Chen", role: "housekeeping" }], me: "me-0001", roleName: (r) => (r === "housekeeping" ? "Housekeeping" : "Manager"), ...x,
 });
 
 describe("describeArgs", () => {
   it("resolves ids and labels free text", () => {
     const rows = describeArgs({ work_order_id: "w1", assignee_id: "hk-0002", room_id: "r1", item_id: "i1", staff_user_id: "me-0001" }, lk(), "manager");
     expect(rows.map((r) => [r.key, r.value, r.kind])).toEqual([
-      ["work_order_id", IMG, "free_text"], ["assignee_id", "Housekeeping ·0002", "resolved"], ["room_id", "Room 103", "resolved"],
+      ["work_order_id", IMG, "free_text"], ["assignee_id", "Liam Chen", "resolved"], ["room_id", "Room 103", "resolved"],
       ["item_id", "TOWEL-B · Bath towel", "resolved"], ["staff_user_id", "You", "resolved"],
     ]);
   });
@@ -48,7 +48,7 @@ describe("ProposalArgs component", () => {
     d.fetchRooms.mockResolvedValue([{ id: "r1", number: "103" }]);
     d.listWorkOrders.mockResolvedValue([{ id: "w1", title: IMG }, { id: "w2", title: LINK }]);
     d.listInventory.mockResolvedValue([{ item_id: "i1", sku: "TOWEL-B", name: "Bath towel" }]);
-    d.listMembers.mockResolvedValue([{ user_id: "hk-0002", role: "housekeeping" }]);
+    d.listMembers.mockResolvedValue([{ user_id: "hk-0002", display_name: "Liam Chen", role: "housekeeping" }]);
   });
 
   it("renders malicious work-order titles and free text inertly", async () => {
@@ -60,7 +60,7 @@ describe("ProposalArgs component", () => {
     expect(container.querySelector("a")).toBeNull();
     expect(container.querySelector("[onerror]")).toBeNull();
     expect(within(box).getByText("Room 103")).toBeInTheDocument();
-    expect(within(box).getByText("Housekeeping ·0002")).toBeInTheDocument();
+    expect(within(box).getByText("Liam Chen")).toBeInTheDocument();
     expect(within(box).getAllByText(/entered by staff — not verified/).length).toBeGreaterThanOrEqual(2);
   });
 

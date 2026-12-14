@@ -54,21 +54,22 @@ export function createKeyHolder(make: () => string = () => crypto.randomUUID()) 
 // ---------- members (staff pickers) ----------
 export interface MemberOption {
   user_id: string;
+  display_name?: string | null;
   role: MemberRole;
 }
-/** Members of the organization (RLS members_select: any member). Names are not readable (profiles are own-row only). */
+/** Same-organization directory (RPC list_organization_members): user id, display name and role only. Profiles stay own-row. */
 export async function listMembers(organizationId: string): Promise<MemberOption[]> {
-  const rows = check(await supabase.from("organization_members").select("user_id, role").eq("organization_id", organizationId).limit(500)) as MemberOption[];
-  return rows;
+  return check(await supabase.rpc("list_organization_members", { p_organization_id: organizationId })) as MemberOption[];
 }
 /** Eligible assignees of work orders: owner, manager, front_desk, housekeeping (assign_work_order contract). */
 export const isAssignable = (r: MemberRole): boolean => r === "owner" || r === "manager" || r === "front_desk" || r === "housekeeping";
-/** Label without personal data: the caller by "You", everyone else by role and the last 4 characters of the id. */
+/** "You" for the caller, else the member's display name; falls back to the role and the last 4 characters of the id when no name is set. */
 export function memberLabel(userId: string | null | undefined, members: MemberOption[], me: string | null | undefined, roleName: (r: string) => string): string {
   if (!userId) return "Unassigned";
   if (me && userId === me) return "You";
   const m = members.find((x) => x.user_id === userId);
-  return `${m ? roleName(m.role) : "Staff"} ·${userId.slice(-4)}`;
+  const name = m?.display_name?.trim();
+  return name ? name : `${m ? roleName(m.role) : "Staff"} ·${userId.slice(-4)}`;
 }
 
 // ---------- 1. work orders ----------

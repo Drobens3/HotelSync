@@ -691,7 +691,7 @@ None. Nothing is deployed. The Phase 8 owner actions are still outstanding. Phas
 - **Forecast is an estimate.** It is a pickup average over the same weekday in the last 8 weeks. It does not model events, pricing or seasonality, and it is not validated. The demo property reports `no_history = true`, because its seeded reservations share one `created_at`, so the forecast falls back to rooms already on the books. Cancellations have no timestamp, so the pickup counts net bookings only (ADR-017, point 4).
 - **Sellable rooms** use the current out-of-order status for every date, because there is no dated out-of-order calendar.
 - **Shift overlap** ignores daylight-saving changes and is not checked across properties (ADR-017, point 6).
-- **Staff labels.** The screens show `Role ·1234`, built from the last four characters of the user id (`src/lib/opsExpansion.ts`). Co-workers' profiles are not readable, so names cannot be shown until the owner decides on a directory.
+- **Staff labels (implemented, migration `20261221000001`).** The screens show "You" for the caller and the display name of other members, read through `list_organization_members` (same organization only; user id, display name and role). A member with no display name falls back to `Role ·1234` (role plus the last four characters of the id). The profiles policy is unchanged (own row only).
 - **L6 is open.** The free-text fields (work-order title, description and resolution note, shift note, movement note) can still hold guest details. The digit-run guard catches card-like numbers only. The database cannot prove that free text is free of personal data. This is enforced by UI guidance and review (ADR-017, point 5).
 - **Agents** can only propose writes. They cannot clear a work-order assignee, create inventory items or record unit costs. Rhea and Ada have no write or rate tool. Model-supplied user ids come from earlier tool results or from the user (DATABASE.md, "Limits that remain").
 - **Card-number detection is heuristic.** Residual cases are listed in [SECURITY.md](SECURITY.md) "Phase 10 findings and status" (P10-L3 and N1).
@@ -701,14 +701,12 @@ None. Nothing is deployed. The Phase 8 owner actions are still outstanding. Phas
 ### Decisions
 - **ADR-017 Accepted** (owner, 2026-12-14): free in-app scope. Amended after implementation by Rowan.
 - **ADR-018 Proposed:** payments, subscriptions and channel integrations are deferred. Each part needs owner approval, Vera's review and its own ADR.
-- **Pending owner decision:** a same-organization member-directory RPC, so staff names show instead of `Role ·1234`.
 - **ADR-003 paths:** already amended (2026-12-14) to say the build uses `hotel-agents/` and `knowledge/hotel/`. The stale open-item note in AI_AGENTS.md was replaced in this phase.
 - **Example-case count:** the "Validation" text (in AI_AGENTS.md) said 27 example cases; corrected to 38, matching `validate_hotel_agents.py`.
 
 ### Required owner actions
-1. Decide on the member-directory RPC (staff names) or keep the short ids.
-2. Phase 8 hosted setup is still outstanding. A hosted demo of Phase 10 needs it.
-3. For ADR-018: decide whether any part is pursued. Each needs accounts, costs, legal terms and a merchant-of-record decision. None is approved.
+1. Phase 8 hosted setup is still outstanding. A hosted demo of Phase 10 needs it.
+2. For ADR-018: decide whether any part is pursued. Each needs accounts, costs, legal terms and a merchant-of-record decision. None is approved.
 4. Rehearse DEMO_SCRIPT Section 9a. The segment is verified locally; the rehearsal has not been done.
 5. Capture screenshots of the four operations screens (DEMONSTRATION_CHECKLIST rows 24–25). None exists yet.
 

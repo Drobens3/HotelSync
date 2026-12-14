@@ -33,7 +33,7 @@ const item = (x = {}) => ({ item_id: "i1", sku: "TOWEL-B", name: "Bath towel", u
 beforeEach(() => {
   Object.values(data).forEach((f) => f.mockReset());
   fetchRooms.mockReset().mockResolvedValue([{ id: "r1", number: "103", floor: 1, status: "available", type_code: null, type_name: null }]);
-  data.listMembers.mockResolvedValue([{ user_id: "me-0001", role: "manager" }, { user_id: "hk-0002", role: "housekeeping" }, { user_id: "va-0003", role: "viewer" }]);
+  data.listMembers.mockResolvedValue([{ user_id: "me-0001", role: "manager" }, { user_id: "hk-0002", display_name: "Liam Chen", role: "housekeeping" }, { user_id: "va-0003", role: "viewer" }]);
   auth.role = "manager";
 });
 

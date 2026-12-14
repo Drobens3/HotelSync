@@ -182,6 +182,10 @@
     }
   },
 
+  // HOSTED PROJECT WARNING: this file describes the LOCAL stack (site_url 127.0.0.1, localhost redirect URLs,
+  // Google enabled with env() secrets, 2 emails/hour). Do NOT run `supabase config push` against the hosted
+  // project: it would overwrite the dashboard's Site URL and Redirect URLs with these local values. Set the
+  // hosted Auth options in the dashboard instead (docs/DEPLOYMENT.md steps 5-7).
   "auth": {
     "enabled": true,
     // The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
