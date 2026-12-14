@@ -89,3 +89,8 @@ begin
   insert into public.properties (id, organization_id, name, timezone, currency)
   values (p_prop, p_org, p_name || ' Property', 'America/New_York', 'USD');
 end $$;
+
+create function t.run(p_sql text) returns void language plpgsql as $$
+begin
+  execute p_sql;
+end $$;
