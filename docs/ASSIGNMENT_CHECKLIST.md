@@ -1,7 +1,7 @@
 # University Assignment Checklist
 
 Status values: **Done** (evidence linked and verified) · **In progress** · **Not started** · **Blocked** (reason given) · **Waiting on owner**.
-A requirement is marked Done only when it has evidence. Last updated: 2026-12-14, at the end of Phase 2.
+A requirement is marked Done only when it has evidence. Last updated: 2026-12-14, at the end of Phase 3.
 
 | # | Requirement | Status | Implementation file / evidence | Verification method | Remaining work |
 |---|---|---|---|---|---|
@@ -18,15 +18,15 @@ A requirement is marked Done only when it has evidence. Last updated: 2026-12-14
 | 11 | Agent models assigned | Done | `model:` in agent files; `docs/agent-brains.md` | Validator (allowed aliases) | Re-verify model IDs before Phase 6 |
 | 12 | Agent personalities and names | Done | Agent files, `docs/agent-brains.md` | Review | — |
 | 13 | Agent-brains documentation | Done | `docs/agent-brains.md` (alias → API model ID mapping) | Review | — |
-| 14 | **Pre-build agent interviews** | **Waiting on owner** | Prompts: `docs/INTERVIEWS.md` | Owner screenshots in `docs/evidence/interviews/` | Owner runs interviews in a new session, then authorizes Phase 3 |
-| 15 | Supabase authentication | Not started | Design: `docs/research/supabase.md`; examples in `knowledge/supabase-auth-engineer/` | — | Phase 3 |
-| 16 | Email/password login | Not started (prototype had custom auth) | — | — | Phase 3 (Supabase) |
-| 17 | Google sign-in | Not started | Setup checklist: `knowledge/supabase-auth-engineer/examples/03-google-oauth-config/` | — | Phase 3; owner configures Google Cloud |
-| 18 | One authorized super administrator | Not started | Design + executed example `knowledge/supabase-auth-engineer/examples/02-promote-super-admin/` | — | Phase 3: `supabase/manual/promote-super-admin.sql` |
+| 14 | **Pre-build agent interviews** | **Waiting on owner** | Prompts: `docs/INTERVIEWS.md`. The owner authorized Phase 3 on 2026-12-14 | Owner screenshots in `docs/evidence/interviews/` | Owner runs the interviews and saves screenshots |
+| 15 | Supabase authentication | Done (local stack) | `supabase/config.jsonc`, `src/lib/auth.tsx`, migrations `…000001_identity.sql` | `e2e/auth.spec.ts` against real GoTrue (local) | Hosted project + hardening (owner, DEPLOYMENT.md §4) |
+| 16 | Email/password login | Done (local stack) | `src/routes/{Signup,Login,ResetPassword,UpdatePassword,AuthCallback}.tsx` | e2e: sign-up → Mailpit confirmation → login, wrong password, reset email | Verify on the hosted project |
+| 17 | Google sign-in | In progress | Google button + PKCE redirect; provider configured via env in `supabase/config.jsonc` | Request shape tested; the redirect to Google is skipped locally (sandbox TLS), so real Google login is untested | Owner creates Google OAuth client and enables the provider in hosted Supabase |
+| 18 | One authorized super administrator | Done (local stack) | `supabase/manual/promote-super-admin.sql`; `/admin` guard | `06_promote_super_admin.sql`, `e2e/security.spec.ts` (second promotion refused) | Owner runs the script once on the hosted project |
 | 19 | Development orchestrator | Done (definition) | `.claude/agents/orchestrator.md`, skill `agent-orchestration` | Wave-planner example executed | Use in Phases 3–9 with recorded waves |
-| 20 | Parallel agent execution | In progress | Phase 1 research ran 7 shell-enabled research agents in parallel (see `PROGRESS.md`); project subagents used from Phase 3 | `PROGRESS.md` records | Record waves per phase |
-| 21 | Peer reviews | Not started | Process: `agent-orchestration` skill (Vera + Quinn gates) | — | Phases 3+ |
-| 22 | Netlify deployment | Not started | Research: `docs/research/netlify.md`; proposed `netlify.toml` validated in `knowledge/netlify-engineer/examples/02…` | — | Phase 3/8; owner connects Netlify |
+| 20 | Parallel agent execution | In progress | Phase 3: Ellis/Alex/Finn in parallel, then Quinn/Vera, then Ellis/Alex (`PROGRESS.md`) | Agent reports summarized in PROGRESS.md | Continue every phase |
+| 21 | Peer reviews | In progress | Vera's review and re-review (`SECURITY.md`); Quinn's test review | Findings fixed and re-verified | Continue every phase |
+| 22 | Netlify deployment | In progress (configured, not deployed) | `netlify.toml`, `netlify/functions/`, `docs/DEPLOYMENT.md` | Unit + live function tests; header delivery unverified until deploy | Owner connects Netlify; merge to `main` needs authorization |
 | 23 | PWA installation | Not started | Manifest + service worker examples executed (Chromium) | — | Phase 7 |
 | 24 | Offline fallback | Not started (example done) | `knowledge/pwa-mobile-engineer/examples/02-service-worker-offline/` | Playwright Chromium run | Phase 7 in the real app |
 | 25 | Development Agent Console | Not started | Design: ADR-004/005/006; examples in `knowledge/agent-console-engineer/` | — | Phase 6 |
@@ -38,10 +38,10 @@ A requirement is marked Done only when it has evidence. Last updated: 2026-12-14
 | 31 | Automatic redeployment | Not started | — | — | Phase 6/8 (Netlify connected to `main`) |
 | 32 | How It Works page | Not started | — | — | Phase 7 |
 | 33 | Resources page | Not started | Verified link list exists in `docs/research/*` | — | Phase 7 |
-| 34 | Browser testing (real browsers) | In progress | Chromium Playwright runs in examples (QA, PWA, UX) | Recorded outputs | Full app e2e in Phase 8 |
-| 35 | Mobile testing | In progress | Pixel 7 / iPhone 13 emulation (Chromium) in examples | Recorded outputs | Real-device checks by owner (Phase 7–8); WebKit not available in this container |
-| 36 | Security testing | In progress | RLS isolation, self-promotion, prompt-injection guard, path allow-list, secret scan examples | Recorded outputs | App-level tests in Phase 8 |
+| 34 | Browser testing (real browsers) | In progress | `e2e/*.spec.ts` (Playwright, Chromium) against the real local stack | 29 passed, 1 skipped (PROGRESS.md) | WebKit/Safari; hosted deploy |
+| 35 | Mobile testing | In progress | `e2e/layout.mobile.spec.ts` (Pixel 7 emulation): tab bar, 44×44 targets, no overflow | Passed | Real devices (owner); WebKit unavailable here |
+| 36 | Security testing | In progress | SQL security tests (7 files, 178 checks), `e2e/security.spec.ts`, Vera's exploit review | All passing; Vera verdict GO | Hosted config; Phase 4+ features |
 | 37 | Documentation and evidence of collaboration | In progress | `docs/`, `PROGRESS.md`, `DECISIONS.md` | `scripts/validate_docs.py` | Continues every phase |
 | 38 | Hotel operations agents (15) — separate runtime system | In progress | Prototype registry `backend/app/agents/registry.py` (all marked planned) | — | Phase 5: names, models, prompts, knowledge folders, runtime |
-| 39 | Demo hotel data (HotelSync Grand Hotel) | In progress | Prototype seed `backend/app/cli/seed.py` (150 rooms, fictional) | Ran successfully in the prototype | Port to Supabase seed (Phase 3) |
-| 40 | `netlify.toml` (mandatory path) | Not started | Validated proposal in `knowledge/netlify-engineer/examples/02-netlify-toml-validation/netlify.example.toml` | — | Phase 3 (added with the Netlify-compatible build, so an early connection doesn't deploy a broken build) |
+| 39 | Demo hotel data (HotelSync Grand Hotel) | Done | `private.seed_demo_property` through `create_organization(..., true)` (ADR-012) | `05_create_organization.sql`, e2e dashboard (150 rooms) | — |
+| 40 | `netlify.toml` (mandatory path) | Done | `netlify.toml` | Knowledge validator 9/9, `tomllib` | Verify on the first deploy |

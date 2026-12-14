@@ -7,8 +7,8 @@ The roadmap follows the updated assignment requirements. Each phase ends with te
 | 0 | *(pre-pivot)* Prototype: FastAPI backend + Next.js frontend, multi-tenant schema, auth, dashboard, hotel-agent registry | Done — kept as reference (ADR-001) |
 | 1 | Research and existing repository review | **Done** |
 | 2 | Development agent team: 15 agents, 24 skills, knowledge folders with executed examples, roster, brains, CLAUDE.md | **Done** |
-| — | **Mandatory stop: owner interviews agents** (`docs/INTERVIEWS.md`) | **Waiting on owner** |
-| 3 | Application foundation: Netlify-compatible architecture, Supabase project, auth (email/password + Google), migrations, tenant isolation, navigation, dashboard, demo data | Not started |
+| — | **Mandatory stop: owner interviews agents** (`docs/INTERVIEWS.md`) | Owner authorized Phase 3 on 2026-12-14; interview screenshots still pending |
+| 3 | Application foundation: Netlify-compatible architecture, Supabase project, auth (email/password + Google), migrations, tenant isolation, navigation, dashboard, demo data | **Done locally** (not deployed; see PROGRESS.md) |
 | 4 | Core hotel management: reservations, front desk, rooms, guests, housekeeping, basic billing, Open-Meteo | Not started |
 | 5 | Hotel operations AI agents: runtime, core agents (Management, Front Desk, Reservation, Housekeeping, Billing, Concierge, Communication), chat, tools, approvals, history | Not started |
 | 6 | Development Agent Console: registry, Claude API chat, knowledge, proposals, diffs, approvals, GitHub commits, redeploy | Not started |

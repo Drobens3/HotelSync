@@ -30,8 +30,15 @@
 | OWASP security | [research/owasp-security.md](research/owasp-security.md) | Vera |
 | Playwright | [research/playwright.md](research/playwright.md) | Quinn |
 
-## Planned documents (created in later phases)
-`ARCHITECTURE.md`, `SECURITY.md`, `DATABASE.md`, `API.md`, `AI_AGENTS.md`, `DEPLOYMENT.md` — Phase 3 onward.
+## Application (Phase 3+)
+- [ARCHITECTURE.md](ARCHITECTURE.md) — system design and contracts
+- [DATABASE.md](DATABASE.md) — schema, RLS matrix, RPCs, SQL tests
+- [API.md](API.md) — Netlify Functions and RPC reference
+- [SECURITY.md](SECURITY.md) — controls, review log, open items
+- [DEPLOYMENT.md](DEPLOYMENT.md) — Netlify and hosted Supabase setup (owner steps)
+
+## Planned documents
+`AI_AGENTS.md` — Phase 5.
 
 ## Validation scripts
 - `python3 scripts/validate_agents.py` — agents, skills and knowledge folder structure

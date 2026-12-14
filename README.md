@@ -7,7 +7,7 @@ HotelSync is both a hotel PMS designed to become a commercial SaaS product and a
 - GitHub;
 - Claude Code with a documented, interviewed team of AI development agents.
 
-> **Status:** Phases 1–2 are complete (research + development agent team). The project is paused at the **mandatory pre-build interview stop** (see [docs/INTERVIEWS.md](docs/INTERVIEWS.md)). Application implementation (Phase 3+) starts after the owner's authorization.
+> **Status:** Phases 1–3 are complete. Phase 3, the application foundation (auth, tenancy, dashboard, demo hotel), runs and is tested against a local Supabase stack. **It is not deployed yet.** See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## What's here
 | Path | Contents |
@@ -28,6 +28,23 @@ HotelSync is both a hotel PMS designed to become a commercial SaaS product and a
 - **Development Agent Console:** super_admin only. Agents propose code changes; a human approves them; then the change is committed to GitHub and redeployed on Netlify.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Run locally
+```bash
+npm ci
+export DO_NOT_TRACK=1
+npx supabase start -x realtime,storage-api,imgproxy,studio,edge-runtime,logflare,vector,supavisor,postgres-meta   # needs Docker
+scripts/local-env.sh        # writes the git-ignored .env.local
+npm run dev                 # http://127.0.0.1:5173
+```
+Local sign-up confirmation emails arrive in Mailpit at http://127.0.0.1:54324.
+
+## Tests
+```bash
+npx supabase db reset && bash supabase/tests/run.sh   # SQL security tests
+npm test && npm run typecheck && npm run build
+npx playwright test --trace off                      # end-to-end tests against the local stack
+```
 
 ## Verify the agent team
 ```bash
