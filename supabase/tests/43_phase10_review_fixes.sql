@@ -13,7 +13,7 @@ create function t.prop(p_conv text, p_tool text, p_args jsonb) returns uuid lang
 -- approve with the proposal's own hash; returns the new status
 create function t.approve(p_id uuid) returns text language sql as $$
   select (public.approve_hotel_proposal(p_id, t.sha(p_id)))->>'status' $$;
-create function t.can(p_id uuid) returns boolean language sql as $$
+create function t.can(p_id uuid) returns boolean language sql security definer as $$
   select private.can_approve_hotel_proposal(p.organization_id, p.tool, p.args) from public.hotel_agent_proposals p where p.id = p_id $$;
 
 -- conversations for every role

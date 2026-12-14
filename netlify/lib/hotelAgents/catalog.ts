@@ -119,3 +119,12 @@ export function canApprove(tool: ToolDef, role: string, args?: Record<string, un
   // update_room_status, housekeeping
   return (facts.roomStatus === "dirty" && args.status === "clean") || (facts.roomStatus === "clean" && args.status === "inspected");
 }
+
+/**
+ * May this user reject a PENDING proposal? Mirror of SQL private.reject_hotel_proposal_impl (Vera F3):
+ * the creator, an owner or manager, or anyone who could approve this exact proposal (tool, arguments and row facts).
+ * Pass the result of canApprove for `approvable`. Drives the UI only; the database decides again.
+ */
+export function canReject(role: string, userId: string, createdBy: unknown, approvable: boolean): boolean {
+  return (typeof createdBy === "string" && createdBy === userId) || role === "owner" || role === "manager" || approvable;
+}

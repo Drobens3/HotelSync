@@ -59,10 +59,14 @@ export function validateToolInput(tool: ToolDef, input: unknown): Validation {
   for (const [k, v] of Object.entries(obj)) {
     if (v === undefined) continue;
     const p = props[k];
+    let val: unknown = v;
     if (p.type === "string") {
       if (typeof v !== "string") return fail(`"${k}" must be a string`);
       if (p.enum && !p.enum.includes(v)) return fail(`"${k}" must be one of: ${p.enum.join(", ")}`);
       if (p.format === "uuid" && !UUID.test(v)) return fail(`"${k}" must be a UUID`);
+      // Vera F1: ids are canonical lower-case from here on (the proposal hash, the stored arguments and the SQL idempotency-key
+      // match all use the lower-case spelling; the database refuses an upper-case UUID in proposal arguments).
+      if (p.format === "uuid") val = v.toLowerCase();
       if (p.format === "date" && !isRealDate(v)) return fail(`"${k}" must be a real date (YYYY-MM-DD)`);
       if (v.includes("\u0000")) return fail(`"${k}" contains invalid characters`);
     } else if (p.type === "integer") {
@@ -84,7 +88,7 @@ export function validateToolInput(tool: ToolDef, input: unknown): Validation {
         if (b.maxLength !== undefined && v.length > b.maxLength) return fail(`"${k}" must have at most ${b.maxLength} characters`);
       }
     }
-    out[k] = v;
+    out[k] = val;
   }
 
   // ---- named rules (tools.json `_rules`)

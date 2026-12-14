@@ -24,6 +24,9 @@ function errText(e: unknown) {
   return "Something went wrong. Try again.";
 }
 
+/** Older responses without can_reject fall back to can_approve (every eligible approver may also reject). */
+const canRejectProposal = (p: HotelProposal) => p.can_reject ?? !!p.can_approve;
+
 function ProposalCard({ p, onDone, orgId, propertyId, role, me }: { p: HotelProposal; onDone: () => void; orgId: string; propertyId: string; role: string | null | undefined; me: string | null }) {
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,14 +55,18 @@ function ProposalCard({ p, onDone, orgId, propertyId, role, me }: { p: HotelProp
       </p>
       <ProposalArgs args={p.args} orgId={orgId} propertyId={propertyId} role={role} me={me} />
       {error && <Alert className="mt-2">{error}</Alert>}
-      {pending && p.can_approve && (
+      {pending && (p.can_approve || canRejectProposal(p)) && (
         <div className="mt-3 flex gap-2">
-          <Button onClick={() => act("approve")} loading={busy === "approve"} disabled={!!busy}>
-            Approve
-          </Button>
-          <Button variant="secondary" onClick={() => act("reject")} loading={busy === "reject"} disabled={!!busy}>
-            Reject
-          </Button>
+          {p.can_approve && (
+            <Button onClick={() => act("approve")} loading={busy === "approve"} disabled={!!busy}>
+              Approve
+            </Button>
+          )}
+          {canRejectProposal(p) && (
+            <Button variant="secondary" onClick={() => act("reject")} loading={busy === "reject"} disabled={!!busy}>
+              Reject
+            </Button>
+          )}
         </div>
       )}
       {pending && !p.can_approve && <p className="mt-2 text-sm text-muted">Waiting for a staff member with the right role ({(p.approver_roles ?? []).join(", ") || "manager"}).</p>}

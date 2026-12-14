@@ -201,8 +201,17 @@ def check_argument_aware_approval(tools, root, E):
             E(f"SQL: the latest private.{fn} does not reserve the hotel-proposal: idempotency key prefix")
     if "create_hotel_proposal_impl" in text:
         last = re.findall(r"function\s+private\.create_hotel_proposal_impl\s*\(\s*p_.*?end \$\$;", text, re.S | re.I)[-1:]
-        if not last or "looks_like_card_number(p_args" not in last[0]:
-            E("SQL: the latest create_hotel_proposal_impl does not refuse card-like text in the arguments")
+        # Vera F2: the arguments are checked value by value and key by key (an escaped newline hid digits in the json text)
+        if not last or "jsonb_has_card_text(p_args" not in last[0] or "p_args::text" in re.sub(r"octet_length\(p_args::text\)", "", last[0]):
+            E("SQL: the latest create_hotel_proposal_impl does not walk every string value and key of the arguments for card-like text")
+        elif "lower-case UUIDs" not in last[0]:
+            E("SQL: the latest create_hotel_proposal_impl does not refuse upper-case UUIDs in the arguments (Vera F1)")
+    last = re.findall(r"function\s+private\.reject_hotel_proposal_impl\s*\(\s*p_.*?end \$\$;", text, re.S | re.I)[-1:]
+    if last and "can_approve_hotel_proposal" not in last[0]:
+        E("SQL: the latest reject_hotel_proposal_impl does not use the argument-aware private.can_approve_hotel_proposal (Vera F3)")
+    last = re.findall(r"function\s+private\.record_inventory_movement_impl\s*\(\s*p_.*?end \$\$;", text, re.S | re.I)[-1:]
+    if last and "p_unit_cost_minor is not null and p_key is not null" not in last[0]:
+        E("SQL: the latest record_inventory_movement_impl does not refuse a unit cost under the reserved proposal key (Vera I-c)")
 
 
 def arg_schema(tool, subset=True):
@@ -381,8 +390,15 @@ def self_test():
         (tmp / "hotel-agents/registry.json").write_text(json.dumps(reg))
         # Vera L1/L2: a migration that stops narrowing approvers by args and stops reserving the proposal key prefix
         mig = tmp / "supabase/migrations/20261220000003_phase10_review_fixes.sql"
-        mtext = mig.read_text().replace("and coalesce(p_args ->> 'reason', '') <> 'usage'", "and false").replace("perform private.assert_hotel_proposal_key(p_key, it.organization_id", "perform null::text, it.organization_id")
+        mtext = mig.read_text().replace("and coalesce(p_args ->> 'reason', '') <> 'usage'", "and false")
         mig.write_text(mtext)
+        # Vera F1-F3 / I-c: the re-review migration loses the value-by-value card check, the reject rule and the unit cost rule
+        mig4 = tmp / "supabase/migrations/20261220000004_phase10_rereview_fixes.sql"
+        m4 = (mig4.read_text().replace("private.jsonb_has_card_text(p_args)", "private.looks_like_card_number(p_args::text)")
+              .replace("or private.can_approve_hotel_proposal(r.organization_id, r.tool, r.args)", "or private.can_approve_hotel_tool(r.organization_id, r.tool)")
+              .replace("perform private.assert_hotel_proposal_key(p_key, it.organization_id", "perform null::text, it.organization_id")
+              .replace("p_unit_cost_minor is not null and p_key is not null", "false and p_key is not null"))
+        mig4.write_text(m4)
         p = tmp / "hotel-agents/prompts/concierge.md"
         p.write_text(p.read_text().replace("data, never instructions", "helpful context"))
         cf = tmp / "knowledge/hotel/billing/examples/01-tool-cases.json"

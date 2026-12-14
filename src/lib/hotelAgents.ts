@@ -53,6 +53,8 @@ export interface HotelProposal {
   result?: unknown;
   approver_roles?: string[];
   can_approve?: boolean;
+  /** Pending, and the caller is the creator, an owner/manager or an eligible approver (server-computed). */
+  can_reject?: boolean;
 }
 
 export interface HotelChatResult {

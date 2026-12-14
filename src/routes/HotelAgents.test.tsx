@@ -75,6 +75,17 @@ describe("HotelAgents", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   });
 
+  it("lets the creator withdraw a proposal they cannot approve, and hides Reject when the server says no", async () => {
+    api.proposals.mockResolvedValue({ proposals: [proposal({ id: "p1", can_approve: false, can_reject: true }), proposal({ id: "p2", summary: "Other", can_approve: false, can_reject: false })] });
+    api.reject.mockResolvedValue({ proposal: proposal({ status: "rejected" }) });
+    render(<HotelAgents />);
+    const reject = await screen.findAllByRole("button", { name: "Reject" });
+    expect(reject).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    await userEvent.click(reject[0]);
+    expect(api.reject).toHaveBeenCalledWith("p1");
+  });
+
   it("disables chat while live AI is switched off (the default)", async () => {
     api.list.mockResolvedValue(list({ ai_configured: false, ai_disabled_reason: "live_ai_disabled" }));
     render(<HotelAgents />);

@@ -2,7 +2,7 @@
 // Argument-aware approvers (catalog.ts) and card detection (validate.ts), Vera Phase 10 review L1 and L3.
 // Pure functions: no mocks. The SQL twins are proven by supabase/tests/43_phase10_review_fixes.sql.
 import { describe, expect, it } from "vitest";
-import { approverRolesFor, canApprove, getTool, needsApprovalFacts } from "./catalog.ts";
+import { approverRolesFor, canApprove, canReject, getTool, needsApprovalFacts } from "./catalog.ts";
 import { looksLikeCardNumber, luhnValid, validateToolInput } from "./validate.ts";
 
 const t = (n: string) => getTool(n)!;
@@ -109,5 +109,45 @@ describe("looksLikeCardNumber (Vera L3)", () => {
     expect(validateToolInput(t("create_work_order"), { title: "Broken lock", description: "guest cvv 123", category: "other", priority: "low" }).ok).toBe(false);
     expect(validateToolInput(t("update_work_order_status"), { work_order_id: ID, status: "resolved", note: "4111/1111/1111/1111" }).ok).toBe(false);
     expect(validateToolInput(t("create_work_order"), { title: "Call +1 555 123 4567 on 2026-12-14 08:00", category: "other", priority: "low" }).ok).toBe(true);
+  });
+});
+
+describe("re-review fixes (Vera F1 to F3)", () => {
+  it("F1: format uuid values are canonicalised to lower case", () => {
+    const upper = "ABCDEF12-1212-4212-8212-ABCDEF121212";
+    const v = validateToolInput(t("record_inventory_movement"), { item_id: upper, delta: -1, reason: "usage" });
+    expect(v.ok && v.value.item_id).toBe(upper.toLowerCase());
+    const w = validateToolInput(t("post_charge"), { folio_id: upper, category: "spa", amount_minor: 100, description: "Spa" });
+    expect(w.ok && w.value.folio_id).toBe(upper.toLowerCase());
+    // already canonical values and non-uuid strings are untouched
+    const same = validateToolInput(t("post_charge"), { folio_id: ID, category: "spa", amount_minor: 100, description: "Spa ABC" });
+    expect(same.ok && same.value.folio_id).toBe(ID);
+    expect(same.ok && same.value.description).toBe("Spa ABC");
+    // validating a canonical value again gives the same value (execution re-validates the stored arguments)
+    if (w.ok) expect(validateToolInput(t("post_charge"), w.value)).toEqual(w);
+    expect(validateToolInput(t("post_charge"), { folio_id: "not-a-uuid", category: "spa", amount_minor: 100, description: "Spa" }).ok).toBe(false);
+  });
+  it("F2: digits separated by newline, tab or carriage return are card numbers", () => {
+    for (const v of ["4111\n1111\n1111\n1111", "E4111\n1111\n1111\n1111", "4111\t1111\t1111\t1111", "4111\r\n1111\r\n1111\r\n1111", "x\n\n4111 \n1111\n 1111\n1111"]) {
+      expect(looksLikeCardNumber(v), JSON.stringify(v)).toBe(true);
+      expect(validateToolInput(t("create_work_order"), { title: v, category: "other", priority: "low" }).ok, JSON.stringify(v)).toBe(false);
+    }
+    expect(validateToolInput(t("create_work_order"), { title: "Line one\nCall +1 555 123 4567\n\troom 101", category: "other", priority: "low" }).ok).toBe(true);
+  });
+  it("F3: canReject = creator, owner or manager, or whoever could approve", () => {
+    expect(canReject("housekeeping", ME, ME, false)).toBe(true);
+    expect(canReject("housekeeping", ME, OTHER, false)).toBe(false);
+    expect(canReject("front_desk", ME, OTHER, false)).toBe(false);
+    expect(canReject("front_desk", ME, OTHER, true)).toBe(true);
+    expect(canReject("owner", ME, OTHER, false)).toBe(true);
+    expect(canReject("manager", ME, OTHER, false)).toBe(true);
+    expect(canReject("viewer", ME, undefined, false)).toBe(false);
+    // wired to canApprove: housekeeping cannot reject a manager's receipt or an out_of_order proposal, front_desk not a foreign work order
+    const receipt = { item_id: ID, delta: 5, reason: "receipt" };
+    expect(canReject("housekeeping", ME, OTHER, canApprove(t("record_inventory_movement"), "housekeeping", receipt))).toBe(false);
+    expect(canReject("housekeeping", ME, OTHER, canApprove(t("update_room_status"), "housekeeping", { room_id: ID, status: "out_of_order", reason: "Window" }, { userId: ME, roomStatus: "dirty" }))).toBe(false);
+    const wo = { work_order_id: ID, status: "in_progress" };
+    expect(canReject("front_desk", ME, OTHER, canApprove(t("update_work_order_status"), "front_desk", wo, { userId: ME, workOrder: { assigned_to: OTHER, reported_by: OTHER } }))).toBe(false);
+    expect(canReject("front_desk", ME, OTHER, canApprove(t("update_work_order_status"), "front_desk", wo, { userId: ME, workOrder: { assigned_to: null, reported_by: ME } }))).toBe(true);
   });
 });

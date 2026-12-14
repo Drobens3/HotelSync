@@ -5,7 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireUser } from "../auth.ts";
 import { errorResponse, HttpError, json, methodNotAllowed, requestIdOf } from "../http.ts";
-import { approverRolesFor, canApprove, canUseAgent, needsApprovalFacts, getAgent, getTool, listAgents, toolsFor, wireTool, type AgentDef, type ApprovalFacts, type ToolDef } from "./catalog.ts";
+import { approverRolesFor, canApprove, canReject, canUseAgent, needsApprovalFacts, getAgent, getTool, listAgents, toolsFor, wireTool, type AgentDef, type ApprovalFacts, type ToolDef } from "./catalog.ts";
 import { callClaude, type ClaudeBlock } from "./claude.ts";
 import { centsToMicros, getAnthropicConfig, getHotelBudgetCents, getPlatformHotelBudgetCents } from "./config.ts";
 import { AI_DISABLED_MESSAGES, aiDisabledReason, getUsageSigningSecret, reserveUsage, settleUsage } from "../aiGate.ts";
@@ -143,7 +143,7 @@ interface ChatState {
 }
 interface ProposalOut {
   id: string; tool: string; args: Record<string, unknown>; args_sha256: string; summary: string; status: string; expires_at: string;
-  can_approve: boolean; agent_id: string; created_at?: string;
+  can_approve: boolean; can_reject: boolean; agent_id: string; created_at?: string;
 }
 
 async function addMessage(s: ChatState, role: "user" | "assistant" | "tool", content: unknown, pii = false) {
@@ -173,10 +173,12 @@ async function loadApprovalFacts(supabase: SupabaseClient, userId: string, tool:
 async function proposalOut(row: Record<string, unknown>, tool: ToolDef, role: string, supabase: SupabaseClient, userId: string): Promise<ProposalOut> {
   const args = row.args as Record<string, unknown>;
   const facts = needsApprovalFacts(tool, role) ? await loadApprovalFacts(supabase, userId, tool, args) : undefined;
+  const approvable = canApprove(tool, role, args, facts);
   return {
     id: String(row.id), tool: String(row.tool), args: row.args as Record<string, unknown>, args_sha256: String(row.args_sha256),
     summary: String(row.summary), status: String(row.status), expires_at: String(row.expires_at), agent_id: String(row.agent_id),
-    can_approve: canApprove(tool, role, args, facts), created_at: row.created_at ? String(row.created_at) : undefined,
+    can_approve: approvable, can_reject: String(row.status) === "pending" && canReject(role, userId, row.created_by, approvable),
+    created_at: row.created_at ? String(row.created_at) : undefined,
   };
 }
 
@@ -467,7 +469,9 @@ export async function handleProposalList(req: Request, requestId: string): Promi
     // Argument-aware (Vera L1): the role must be accepted by the executing RPC for THESE arguments (and, for front_desk
     // and housekeeping on work orders/rooms, for this row). The database decides again at approval.
     const facts = pending && tool && needsApprovalFacts(tool, role) ? await loadApprovalFacts(supabase, userId, tool, r.args) : undefined;
-    return { ...publicProposal(r), status: expired ? "expired" : invalid ? "invalid" : r.status, can_approve: pending && !!tool && canApprove(tool, role, r.args as Record<string, unknown>, facts) };
+    const approvable = pending && !!tool && canApprove(tool, role, r.args as Record<string, unknown>, facts);
+    // Vera F3: reject is allowed for the creator, an owner or manager, or whoever could approve this exact proposal.
+    return { ...publicProposal(r), status: expired ? "expired" : invalid ? "invalid" : r.status, can_approve: approvable, can_reject: r.status === "pending" && !expired && canReject(role, userId, r.created_by, approvable) };
   }));
   return json(200, { proposals });
 }
