@@ -35,7 +35,7 @@ Owner: Vera (security-engineer). The Phase 3 baseline was reviewed on 2026-12-14
   - Server-computed reservation totals. Today a front_desk user can choose `total_minor` when inserting a reservation (medium, carried over from #1).
   - Decide how audit records are retained before any organization-delete feature is built (low).
   - A folio ledger with append-only postings.
-- **Owner decision:** all members of an organization, including housekeeping and viewer staff, can read guest PII. The owner should confirm this, or roles should be narrowed in Phase 4.
+- **Guest PII (ADR-014, decided by the owner):** housekeeping and viewer roles must not see guest PII. Database enforcement is being added in Phase 4.
 - **Not yet tested:**
   - real Google login;
   - WebKit/Safari;

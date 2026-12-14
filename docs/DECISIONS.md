@@ -127,5 +127,11 @@ Each record lists its status, context, decision, and consequences. "Proposed" de
 ## ADR-013 — AI spending caps (pending owner confirmation)
 
 - **Status:** Proposed. Phase 3 makes no AI calls.
-- **Decision:** The proposed defaults are $5/day for development agents and $2/day for hotel agents, configurable through `AI_DAILY_BUDGET_USD_*` environment variables.
+- **Decision:** The proposed defaults are $5/day for development agents and $2/day for hotel agents, configurable through the `AI_DAILY_BUDGET_CENTS_*` environment variables in `.env.example` (whole cents, matching the money convention).
 - **Next step:** The owner confirms or changes these before Phase 5 enables any AI calls.
+
+## ADR-014 — Guest personal data is hidden from housekeeping and viewer roles
+
+- **Status:** Accepted on 2026-12-14. Decided by the owner, who answered "no" to "Should housekeeping and view-only staff be able to see guest personal details?"
+- **Decision:** Only `owner`, `manager`, `front_desk` and `accountant` can read guest PII: name, email, phone, notes, and the guest link on reservations. `housekeeping` and `viewer` see room and stay data without guest identity.
+- **Enforcement:** In the database, through RLS and column privileges or views, never only in the UI. Implemented in Phase 4.
