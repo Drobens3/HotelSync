@@ -664,7 +664,7 @@ None. Nothing is deployed. The Phase 8 owner actions are still outstanding. Phas
 - **ADR-017 Accepted** (owner, 2026-12-14): free in-app scope. Amended after implementation by Rowan.
 - **ADR-018 Proposed:** payments, subscriptions and channel integrations are deferred. Each part needs owner approval, Vera's review and its own ADR.
 - **Pending owner decision:** a same-organization member-directory RPC, so staff names show instead of `Role ·1234`.
-- **Open ADR text item:** ADR-003 names `src/agents/hotel-operations/` and `knowledge/hotel-operations/`. The build uses `hotel-agents/` and `knowledge/hotel/` (per AI_AGENTS.md). Kai or Rowan to amend.
+- **ADR-003 paths:** already amended (2026-12-14) to say the build uses `hotel-agents/` and `knowledge/hotel/`. The open-item note in AI_AGENTS.md is stale and is removed in this phase.
 - **Open documentation item (DATABASE.md, not edited by Echo):** its "Validation" section says 27 example cases. `validate_hotel_agents.py` reports 38.
 
 ### Required owner actions
