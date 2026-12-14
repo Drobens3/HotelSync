@@ -46,7 +46,7 @@ describe("Folio rendering (money from minor units)", () => {
 describe("role-based navigation", () => {
   const labels = (...a: Parameters<typeof navItems>) => navItems(...a).map((i) => i.label);
   it("front desk sees guest screens; housekeeping and viewer do not", () => {
-    expect(labels(false, "front_desk", false)).toEqual(["Dashboard", "Front Desk", "Reservations", "Guests", "Housekeeping", "Rooms", "Settings"]);
+    expect(labels(false, "front_desk", false)).toEqual(["Dashboard", "Front Desk", "Reservations", "Guests", "Housekeeping", "Rooms", "Maintenance", "Inventory", "Shifts", "Reports", "Settings"]);
     for (const r of ["housekeeping", "viewer"] as const) {
       const l = labels(false, r, false);
       expect(l).not.toContain("Guests");

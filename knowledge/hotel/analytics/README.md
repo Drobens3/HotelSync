@@ -1,6 +1,6 @@
 # Knowledge folder: Ada, Analytics Agent
 
-Agent id: `analytics` · Model: `haiku` (`claude-haiku-5-5`) · Status: **limited** · System prompt: [`hotel-agents/prompts/analytics.md`](../../../hotel-agents/prompts/analytics.md) · Registry: [`hotel-agents/registry.json`](../../../hotel-agents/registry.json)
+Agent id: `analytics` · Model: `haiku` (`claude-haiku-5-5`) · Status: **active** · System prompt: [`hotel-agents/prompts/analytics.md`](../../../hotel-agents/prompts/analytics.md) · Registry: [`hotel-agents/registry.json`](../../../hotel-agents/registry.json)
 
 Team B (hotel operations) agent. It never receives GitHub, deploy or code tools, and only sees the signed-in user's organization through tenant-scoped, audited tools.
 
@@ -8,7 +8,7 @@ Team B (hotel operations) agent. It never receives GitHub, deploy or code tools,
 **Allowed roles:** owner, manager, accountant, viewer  
 **Tools:** `get_dashboard`, `list_rooms`, `search_availability`  
 **Approval required:** none (read-only)  
-**Status note:** Limited (Phase 5): answers from predefined tools only; no free-form SQL, no exports.
+**Status note:** Active (Phase 10, read-only): answers from fixed tools only (dashboard, analytics report, forecast); no free-form SQL, no exports.
 
 ## docs/
 

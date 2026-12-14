@@ -1,11 +1,11 @@
 import { NavLink, Outlet } from "react-router-dom";
 import clsx from "clsx";
-import { LayoutDashboard, BedDouble, Settings, ShieldCheck, LogOut, ConciergeBell, CalendarDays, Users, SprayCan, Bot, Terminal, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, BedDouble, Settings, ShieldCheck, LogOut, ConciergeBell, CalendarDays, Users, SprayCan, Bot, Terminal, Wrench, Package, CalendarClock, BarChart3, type LucideIcon } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { Brand } from "./ui";
 import { OfflineBanner } from "./OfflineBanner";
 import { UpdateToast } from "./UpdateToast";
-import { canReadGuestData } from "../lib/roles";
+import { canReadForecast, canReadGuestData } from "../lib/roles";
 import { hotelAgentsLoader } from "../lib/optionalRoutes";
 import type { MemberRole } from "../lib/types";
 
@@ -29,6 +29,12 @@ export function navItems(isSuperAdmin: boolean, role?: MemberRole | null, hotelA
     );
   }
   items.push({ to: "/housekeeping", label: "Housekeeping", icon: SprayCan }, { to: "/rooms", label: "Rooms", icon: BedDouble });
+  items.push(
+    { to: "/maintenance", label: "Maintenance", icon: Wrench },
+    { to: "/inventory", label: "Inventory", icon: Package },
+    { to: "/shifts", label: "Shifts", icon: CalendarClock },
+  );
+  if (canReadForecast(role)) items.push({ to: "/reports", label: "Reports", icon: BarChart3 });
   if (hotelAgentsAvailable) items.push({ to: "/hotel-agents", label: "Hotel Agents", icon: Bot });
   items.push({ to: "/settings", label: "Settings", icon: Settings });
   if (isSuperAdmin) items.push({ to: "/admin", label: "Admin", icon: ShieldCheck }, { to: "/agents", label: "Dev Agents", icon: Terminal });

@@ -1,6 +1,6 @@
 # Knowledge folder: Ivo, Inventory Agent
 
-Agent id: `inventory` · Model: `haiku` (`claude-haiku-5-5`) · Status: **limited** · System prompt: [`hotel-agents/prompts/inventory.md`](../../../hotel-agents/prompts/inventory.md) · Registry: [`hotel-agents/registry.json`](../../../hotel-agents/registry.json)
+Agent id: `inventory` · Model: `haiku` (`claude-haiku-5-5`) · Status: **active** · System prompt: [`hotel-agents/prompts/inventory.md`](../../../hotel-agents/prompts/inventory.md) · Registry: [`hotel-agents/registry.json`](../../../hotel-agents/registry.json)
 
 Team B (hotel operations) agent. It never receives GitHub, deploy or code tools, and only sees the signed-in user's organization through tenant-scoped, audited tools.
 
@@ -8,7 +8,7 @@ Team B (hotel operations) agent. It never receives GitHub, deploy or code tools,
 **Allowed roles:** owner, manager  
 **Tools:** `get_dashboard`  
 **Approval required:** none (read-only)  
-**Status note:** Limited (Phase 5): estimates consumption from occupancy only. No inventory or purchasing tables exist; cannot order anything.
+**Status note:** Active (Phase 10): reads stock levels and low-stock items and proposes stock movements for approval. Cannot order or buy anything; no costs, suppliers or purchase orders exist.
 
 ## docs/
 

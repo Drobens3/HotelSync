@@ -7,6 +7,7 @@ export type Validation = { ok: true; value: Record<string, unknown> } | { ok: fa
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 /** 12+ digits, optionally separated by single spaces or dashes: could be a card number. */
 const DIGIT_RUN = /(?:\d[ -]?){12,}/;
 
@@ -74,6 +75,22 @@ export function validateToolInput(tool: ToolDef, input: unknown): Validation {
     if (out.status === "out_of_order" || out.status === "out_of_service") {
       const r = out.reason;
       if (typeof r !== "string" || r.length < 3 || r.length > 200) return fail("A reason of 3-200 characters is required for this status");
+    }
+  }
+  // Phase 10 operations tools (the database re-checks everything; these bound the size of results and catch typos early).
+  if (tool.name === "list_shifts" || tool.name === "get_analytics_report") {
+    const from = out.from as string | undefined;
+    const to = out.to as string | undefined;
+    if (from !== undefined && to !== undefined) {
+      const days = nightsBetween(from, to) + 1;
+      const max = tool.name === "list_shifts" ? 31 : 92;
+      if (days < 1) return fail('"to" must not be before "from"');
+      if (days > max) return fail(`The date range is limited to ${max} days`);
+    }
+  }
+  if (tool.name === "create_shift") {
+    for (const k of ["starts_at", "ends_at"]) {
+      if (typeof out[k] === "string" && !TIME.test(out[k] as string)) return fail(`"${k}" must be a 24-hour time (HH:MM)`);
     }
   }
   if (tool.name === "record_payment" && typeof out.reference === "string" && DIGIT_RUN.test(out.reference)) {

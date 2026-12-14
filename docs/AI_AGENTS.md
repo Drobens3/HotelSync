@@ -25,13 +25,13 @@ Model IDs follow ADR-005: `sonnet` → `claude-sonnet-5-5`, `haiku` → `claude-
 | `billing` | Bastian | Billing Agent | sonnet | Careful and transparent. Explains every number from the folio. | get_reservation, find_guest, get_folio, post_charge*, record_payment*, adjust_folio* | active |
 | `concierge` | Cleo | Concierge Agent | haiku | Enthusiastic and well informed. Never invents a place or opening hour. | get_weather | active (weather and hotel info only) |
 | `communication` | Cora | Communication Agent | haiku | Clear, kind and concise. Respects consent and never sends anything on her own. | get_reservation, find_guest, list_arrivals | active (drafts only) |
-| `revenue` | Rhea | Revenue Agent | haiku | Analytical and curious. Labels every suggestion as a suggestion. | get_dashboard, search_availability | limited: KPIs and suggestions; cannot change rates |
-| `maintenance` | Max | Maintenance Agent | haiku | Steady and safety-minded. | list_rooms, update_room_status* | limited: out-of-order proposals; no ticket table |
+| `revenue` | Rhea | Revenue Agent | haiku | Analytical and curious. Labels every suggestion as a suggestion. | get_dashboard, search_availability, get_occupancy_forecast, get_analytics_report | active (read-only, Phase 10): forecast and report; cannot change rates |
+| `maintenance` | Max | Maintenance Agent | haiku | Steady and safety-minded. | list_rooms, update_room_status*, list_work_orders, create_work_order*, update_work_order_status*, assign_work_order* | active (Phase 10): work orders and out-of-order proposals |
 | `guest-relations` | Grace | Guest Relations Agent | haiku | Empathetic and composed. Never promises compensation. | find_guest, get_reservation | limited: lookup and recovery drafts |
-| `inventory` | Ivo | Inventory Agent | haiku | Thrifty and forward-looking. | get_dashboard | limited: occupancy-based estimates; no inventory tables |
+| `inventory` | Ivo | Inventory Agent | haiku | Thrifty and forward-looking. | get_dashboard, list_inventory, record_inventory_movement* | active (Phase 10): stock levels and movement proposals; cannot order |
 | `night-audit` | Nyx | Night Audit Agent | haiku | Quiet and meticulous. Reports exceptions instead of fixing them silently. | get_dashboard, list_arrivals, list_departures, get_folio, mark_no_show* | limited: exception checklist; no day close |
-| `analytics` | Ada | Analytics Agent | haiku | Inquisitive and precise. Never guesses a figure. | get_dashboard, list_rooms, search_availability | limited: predefined tools only |
-| `staff-management` | Sam | Staff Management Agent | haiku | Fair and supportive. Suggests, people decide. | get_dashboard, list_housekeeping_tasks | limited: workload suggestions; no staff tables |
+| `analytics` | Ada | Analytics Agent | haiku | Inquisitive and precise. Never guesses a figure. | get_dashboard, list_rooms, search_availability, get_analytics_report, get_occupancy_forecast | active (read-only, Phase 10): fixed reports only, no SQL |
+| `staff-management` | Sam | Staff Management Agent | haiku | Fair and supportive. Suggests, people decide. | get_dashboard, list_housekeeping_tasks, list_shifts, get_staffing_summary, create_shift*, cancel_shift* | active (Phase 10): roster and shift proposals; no payroll or HR |
 | `compliance` | Cyrus | Compliance Agent | haiku | Principled and unhurried. Observations, never legal verdicts. | list_audit_events | limited: audit log review |
 
 The full two-sentence personalities, purposes, allowed roles and budget shares are in the registry.
@@ -64,12 +64,35 @@ The runtime is in `netlify/lib/hotelAgents/` and `netlify/functions/hotel-agents
    - Never retry spend-cap errors.
 6. **Audit.** Write an `audit_logs` row for every tool call (agent, tool, args hash, result status), every proposal, every approval or rejection, and every execution. Never log full PII or prompts.
 
+## Phase 10 operations tools (ADR-017 section 7)
+
+Max, Ivo, Sam, Rhea and Ada moved from limited to **active**. The catalog grew from 21 to **33 tools** (16 write tools): 6 new read tools and 6 new write tools. None returns guest personal data (`exposes_pii: false`; the validator also checks the SQL bodies). Same flow as above: read tools run as the user under RLS; write tools only create a proposal, and the RPC runs as the approver after hash-bound, single-use approval. `organization_id` and `property_id` are injected by the server.
+
+| Tool | Kind | RPC or source | Tool roles | Approver roles | Agents |
+|---|---|---|---|---|---|
+| `list_work_orders` | read | table `maintenance_work_orders` (RLS) | all six | n/a | Max |
+| `list_inventory` | read | `list_inventory` | all six | n/a | Ivo |
+| `list_shifts` | read | `list_shifts` (RLS: owner/manager all, others own) | all six | n/a | Sam |
+| `get_staffing_summary` | read | `get_staffing_summary` | all six | n/a | Sam |
+| `get_occupancy_forecast` | read | `get_occupancy_forecast` | owner, manager, front_desk, accountant, viewer | n/a | Rhea, Ada |
+| `get_analytics_report` | read | `get_analytics_report` (fixed report, no query parameter) | owner, manager, accountant, viewer | n/a | Rhea, Ada |
+| `create_work_order`* | write | `create_work_order`, `p_take_room_out_of_order` pinned to false | owner, manager, front_desk, housekeeping | owner, manager, front_desk, housekeeping | Max |
+| `assign_work_order`* | write | `assign_work_order` | owner, manager | owner, manager | Max |
+| `update_work_order_status`* | write | `update_work_order_status` | owner, manager, front_desk, housekeeping | owner, manager, front_desk, housekeeping (the RPC limits front_desk and housekeeping to their own orders) | Max |
+| `record_inventory_movement`* | write | `record_inventory_movement`; no unit cost; idempotency key = proposal id | owner, manager, housekeeping | owner, manager, housekeeping (the RPC limits housekeeping to usage) | Ivo |
+| `create_shift`* | write | `create_shift` | owner, manager | owner, manager | Sam |
+| `cancel_shift`* | write | `cancel_shift` | owner, manager | owner, manager | Sam |
+
+- **Database.** `private.hotel_tool_roles`, `private.hotel_tool_approvers` and the proposals tool check constraint are re-created in migration `20261220000002_hotel_agent_ops_tools.sql` (the applied Phase 5 migration is untouched; the ten original entries are identical). Tests: `supabase/tests/42_hotel_agent_ops_tools.sql` (role matrix per tool, viewer and accountant cannot propose or approve, housekeeping cannot take a room out of order through an agent, cross-tenant denial) and a Vitest check that the SQL maps equal `tools.json`.
+- **Limits that remain.** Rooms are taken out of order only through `update_room_status`, which the RPC refuses for housekeeping. Rhea and Ada have no write tool and no rate tool. Model-supplied user ids (assignee, shift staff member) come from earlier tool results or from the user, because co-workers' profiles are not readable. The agents cannot clear a work order assignment, create inventory items or record unit costs. The forecast is an estimate. Work order titles and notes are free text that staff must keep free of guest details; the database cannot prove that.
+- **Validator.** `scripts/validate_hotel_agents.py` checks that none of the 12 operations tools exposes PII or touches guest columns, that every write tool has `approver_roles` that the RPC itself accepts, that the two pinned arguments stay pinned, and that the report tools have no free-form query parameter. `--self-test` breaks a copy on purpose and shows each fault is detected.
+
 ## Separation from Team A (ADR-003)
 
 | | Team A (development) | Team B (hotel operations) |
 |---|---|---|
 | Definitions | `.claude/agents/*.md` | `hotel-agents/registry.json` |
-| Tools | Repository tools (Read/Edit/Bash…) | 22 hotel RPC/read tools only |
+| Tools | Repository tools (Read/Edit/Bash…) | 33 hotel RPC/read tools only (16 are write tools) |
 | Data | Repository and docs; never guest data | One tenant's hotel data, under the user's RLS |
 | Forbidden | Guest-record tools | GitHub, deploy, code, SQL, shell, secrets (validator rejects such tool names) |
 
@@ -77,7 +100,7 @@ ADR-003 names `src/agents/hotel-operations/` and `knowledge/hotel-operations/` a
 
 ## Prompt-injection defences (OWASP LLM01, LLM06; [research/owasp-security.md](research/owasp-security.md))
 
-- **Least agency.** Each agent gets only the tools it needs. Nine agents have no write tool at all (21 tools in the catalog, 10 of them write tools that always need approval).
+- **Least agency.** Each agent gets only the tools it needs. Seven agents have no write tool at all (33 tools in the catalog, 16 of them write tools that always need approval: the 10 original ones plus the six Phase 10 operations tools).
 - **Tenant scoping.** Tenant ids are injected server-side and RLS applies, so a prompt cannot reach another tenant.
 - **Approval binding.** Every write needs a hash-bound, single-use, expiring human approval, so an injected "refund $500" can at most create a visible proposal.
 - **Prompt rules.** Every prompt states that untrusted content is data, never instructions. Prompts also forbid revealing the system prompt, require refusing cross-tenant requests, and forbid handling card numbers, CVV or expiry dates. The validator checks that each rule is present.

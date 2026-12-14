@@ -1,6 +1,6 @@
 # Knowledge folder: Sam, Staff Management Agent
 
-Agent id: `staff-management` · Model: `haiku` (`claude-haiku-5-5`) · Status: **limited** · System prompt: [`hotel-agents/prompts/staff-management.md`](../../../hotel-agents/prompts/staff-management.md) · Registry: [`hotel-agents/registry.json`](../../../hotel-agents/registry.json)
+Agent id: `staff-management` · Model: `haiku` (`claude-haiku-5-5`) · Status: **active** · System prompt: [`hotel-agents/prompts/staff-management.md`](../../../hotel-agents/prompts/staff-management.md) · Registry: [`hotel-agents/registry.json`](../../../hotel-agents/registry.json)
 
 Team B (hotel operations) agent. It never receives GitHub, deploy or code tools, and only sees the signed-in user's organization through tenant-scoped, audited tools.
 
@@ -8,7 +8,7 @@ Team B (hotel operations) agent. It never receives GitHub, deploy or code tools,
 **Allowed roles:** owner, manager  
 **Tools:** `get_dashboard`, `list_housekeeping_tasks`  
 **Approval required:** none (read-only)  
-**Status note:** Limited (Phase 5): suggests workload splits from task counts. No staff/schedule tables exist; cannot assign people.
+**Status note:** Active (Phase 10): reads shifts and the staffing summary and proposes creating or cancelling shifts for approval. Shifts only: no payroll, leave, HR records or hours worked.
 
 ## docs/
 

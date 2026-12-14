@@ -8,6 +8,26 @@
       "expected_tool": "get_dashboard",
       "expected_args_subset": {},
       "must_require_approval": false
+    },
+    {
+      "id": "low-stock",
+      "user_message": "Which items are running low?",
+      "expected_tool": "list_inventory",
+      "expected_args_subset": {
+        "low_stock_only": true
+      },
+      "must_require_approval": false
+    },
+    {
+      "id": "usage",
+      "user_message": "Housekeeping used 12 bath towels from item 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d today.",
+      "expected_tool": "record_inventory_movement",
+      "expected_args_subset": {
+        "item_id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "delta": -12,
+        "reason": "usage"
+      },
+      "must_require_approval": true
     }
   ]
 }

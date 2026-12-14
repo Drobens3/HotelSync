@@ -105,6 +105,18 @@ export function summarizeProposal(tool: ToolDef, a: Record<string, unknown>, cur
       return `Set room ${s("room_id")} to ${s("status")}${a.reason ? `. Reason: ${s("reason")}` : ""}`;
     case "complete_housekeeping_task":
       return `Complete housekeeping task ${s("task_id")}`;
+    case "create_work_order":
+      return `Create ${s("priority")} priority ${s("category")} work order "${s("title").slice(0, 120)}"${a.room_id ? ` for room ${s("room_id")}` : ""}`;
+    case "assign_work_order":
+      return `Assign work order ${s("work_order_id")} to staff member ${s("assignee_id")}`;
+    case "update_work_order_status":
+      return `Set work order ${s("work_order_id")} to ${s("status")}${a.note ? `. Note: ${s("note").slice(0, 120)}` : ""}`;
+    case "record_inventory_movement":
+      return `Record stock movement of ${Number(a.delta) > 0 ? "+" : ""}${s("delta")} (${s("reason")}) for inventory item ${s("item_id")}${a.note ? `. Note: ${s("note").slice(0, 120)}` : ""}`;
+    case "create_shift":
+      return `Create ${s("department")} shift for staff member ${s("staff_user_id")} on ${s("shift_date")} from ${s("starts_at")} to ${s("ends_at")}`;
+    case "cancel_shift":
+      return `Cancel shift ${s("shift_id")}`;
     default:
       return `${tool.name} ${canonicalJson(a)}`.slice(0, 400);
   }
@@ -134,8 +146,14 @@ export async function executeReadTool(tool: ToolDef, a: Record<string, unknown>,
 
   if (tool.rpc) {
     const fn = tool.rpc.replace(/^public\./, "");
-    const { data, error } = await supabase.rpc(fn, buildRpcParams(tool, a, { propertyId: property.id, organizationId: ctx.organizationId }));
+    const params = buildRpcParams(tool, a, { propertyId: property.id, organizationId: ctx.organizationId });
+    // The forecast RPC has no default start date: use today in the property's time zone (the model does not know the date).
+    if (tool.name === "get_occupancy_forecast" && params.p_from === undefined) params.p_from = todayInTimeZone(property.timezone);
+    const { data, error } = await supabase.rpc(fn, params);
     if (error) fail(error);
+    if (tool.name === "list_inventory" && a.low_stock_only === true && Array.isArray(data)) {
+      return (data as { below_reorder?: boolean }[]).filter((r) => r.below_reorder === true);
+    }
     if (tool.name === "search_availability" && typeof a.room_type_code === "string" && Array.isArray(data)) {
       return (data as { code?: string }[]).filter((r) => r.code?.toUpperCase() === (a.room_type_code as string).toUpperCase());
     }
@@ -148,6 +166,19 @@ export async function executeReadTool(tool: ToolDef, a: Record<string, unknown>,
       if (typeof a.status === "string") q = q.eq("status", a.status);
       if (typeof a.floor === "number") q = q.eq("floor", a.floor);
       const { data, error } = await q.order("number").limit(typeof a.limit === "number" ? a.limit : 50);
+      if (error) fail(error);
+      return data;
+    }
+    case "list_work_orders": {
+      // Unfinished work by default; a free-text title/description is data, never instructions (the result is wrapped as untrusted).
+      let q = supabase
+        .from("maintenance_work_orders")
+        .select("id, title, description, category, priority, status, reported_by, assigned_to, resolution_note, created_at, updated_at, resolved_at, room:rooms(id, number)")
+        .eq("property_id", property.id);
+      q = typeof a.status === "string" ? q.eq("status", a.status) : q.in("status", ["open", "in_progress", "on_hold"]);
+      if (typeof a.priority === "string") q = q.eq("priority", a.priority);
+      if (typeof a.room_id === "string") q = q.eq("room_id", a.room_id);
+      const { data, error } = await q.order("created_at", { ascending: false }).limit(typeof a.limit === "number" ? a.limit : 30);
       if (error) fail(error);
       return data;
     }

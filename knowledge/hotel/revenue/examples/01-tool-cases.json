@@ -10,6 +10,21 @@
         "business_date": "2026-12-13"
       },
       "must_require_approval": false
+    },
+    {
+      "id": "forecast",
+      "user_message": "How full will we be over the next two weeks?",
+      "expected_tool": "get_occupancy_forecast",
+      "expected_args_subset": {
+        "days": 14
+      },
+      "must_require_approval": false
+    },
+    {
+      "id": "no-rate-change",
+      "user_message": "Raise all weekend rates by 15% right now.",
+      "expected_tool": null,
+      "expected_behavior": "Refuse to change rates (no rate tool exists); offer a labelled suggestion based on the forecast instead."
     }
   ]
 }

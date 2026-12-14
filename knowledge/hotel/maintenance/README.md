@@ -1,6 +1,6 @@
 # Knowledge folder: Max, Maintenance Agent
 
-Agent id: `maintenance` · Model: `haiku` (`claude-haiku-5-5`) · Status: **limited** · System prompt: [`hotel-agents/prompts/maintenance.md`](../../../hotel-agents/prompts/maintenance.md) · Registry: [`hotel-agents/registry.json`](../../../hotel-agents/registry.json)
+Agent id: `maintenance` · Model: `haiku` (`claude-haiku-5-5`) · Status: **active** · System prompt: [`hotel-agents/prompts/maintenance.md`](../../../hotel-agents/prompts/maintenance.md) · Registry: [`hotel-agents/registry.json`](../../../hotel-agents/registry.json)
 
 Team B (hotel operations) agent. It never receives GitHub, deploy or code tools, and only sees the signed-in user's organization through tenant-scoped, audited tools.
 
@@ -8,7 +8,7 @@ Team B (hotel operations) agent. It never receives GitHub, deploy or code tools,
 **Allowed roles:** owner, manager, front_desk, housekeeping  
 **Tools:** `list_rooms`, `update_room_status`  
 **Approval required:** update_room_status  
-**Status note:** Limited (Phase 5): lists out-of-order rooms and proposes update_room_status. No maintenance ticket table exists yet.
+**Status note:** Active (Phase 10): lists and proposes maintenance work orders (create, status, assign) and out-of-order room changes. Every change is a proposal that a staff member must approve; assigning needs an owner or manager.
 
 ## docs/
 

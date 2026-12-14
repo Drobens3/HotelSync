@@ -25,6 +25,10 @@ const GuestsList = lazy(() => import("./routes/Guests").then((m) => ({ default: 
 const GuestDetail = lazy(() => import("./routes/Guests").then((m) => ({ default: m.GuestDetail })));
 const Housekeeping = lazy(() => import("./routes/Housekeeping"));
 const Rooms = lazy(() => import("./routes/Rooms"));
+const Maintenance = lazy(() => import("./routes/Maintenance"));
+const Inventory = lazy(() => import("./routes/Inventory"));
+const Shifts = lazy(() => import("./routes/Shifts"));
+const Reports = lazy(() => import("./routes/Reports"));
 const Settings = lazy(() => import("./routes/Settings"));
 const Admin = lazy(() => import("./routes/Admin"));
 const AgentsConsole = lazy(() => import("./routes/AgentsConsole"));
@@ -71,6 +75,14 @@ export const routes: RouteObject[] = [
                   { path: "/dashboard", element: page(Dashboard) },
                   { path: "/rooms", element: page(Rooms) },
                   { path: "/housekeeping", element: page(Housekeeping) },
+                  { path: "/maintenance", element: page(Maintenance) },
+                  { path: "/inventory", element: page(Inventory) },
+                  { path: "/shifts", element: page(Shifts) },
+                  // Reports: housekeeping has no access to forecast or analytics (RPC role matrix); UI guard only.
+                  {
+                    element: <RequireRoles roles={["owner", "manager", "front_desk", "accountant", "viewer"]} />,
+                    children: [{ path: "/reports", element: page(Reports) }],
+                  },
                   { path: "/settings", element: page(Settings) },
                   // Guest data screens: UI guard only (RLS hides the rows from housekeeping/viewer anyway).
                   {

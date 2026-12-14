@@ -207,7 +207,7 @@ Checklist before you start:
 
 **Show**
 - `hotel-agents/registry.json`: 15 agents, each with its allowed roles and tools. `[LOCAL]`
-- `hotel-agents/tools.json`: 21 tools. Ten are write tools, and all ten need approval. `[LOCAL]`
+- `hotel-agents/tools.json`: 33 tools. Sixteen are write tools, and all sixteen need approval. `[LOCAL]`
 - `/hotel-agents` as a manager. Chat with Cleo (Concierge), for example "Will it rain in the afternoon?" It uses `get_weather`. `[KEY]` + `[FN]`
 - Write action: ask Aria (Front Desk) to check in a guest. A **proposal card** appears. Approve it as a human. A chat message saying "yes" does not count. `[KEY]` + `[FN]`
 - Show the same page as a housekeeping user: fewer agents are offered. `[FN]`
