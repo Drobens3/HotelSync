@@ -108,6 +108,9 @@ python3 scripts/build_skills_matrix.py --check      # regenerate without --check
 python3 scripts/run_knowledge_examples.py           # runs all 36 examples, records real output
 python3 scripts/validate_docs.py
 python3 scripts/check_required_files.py
+python3 scripts/check_netlify_toml.py                # CSP and header rules in netlify.toml
+python3 scripts/validate_hotel_agents.py
+node scripts/verify_deploy.mjs <deployed-url>         # read-only post-deploy smoke check
 
 # App (repo root)
 export DO_NOT_TRACK=1; npx supabase start -x realtime,storage-api,imgproxy,studio,edge-runtime,logflare,vector,supavisor,postgres-meta

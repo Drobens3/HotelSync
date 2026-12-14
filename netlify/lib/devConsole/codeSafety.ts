@@ -348,6 +348,7 @@ export function checkContentSafety(path: string, content: string): string[] {
     default:
       reasons = ["file type is not supported by the console (only .tsx, .md and .json)"];
   }
+  reasons = [...new Set(reasons)];
   const shown = reasons.slice(0, MAX_REASONS_PER_FILE);
   if (reasons.length > shown.length) shown.push(`${reasons.length - shown.length} more problem(s)`);
   return shown.map((r) => `${path.slice(0, 120)}: content refused: ${r}`);
