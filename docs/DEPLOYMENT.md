@@ -43,10 +43,10 @@ npm ci
 
 Supabase dashboard > **Database > Extensions**. Make sure these are enabled (switch them on if they show as off; both are free):
 
-- `pgcrypto`: the signed-AI-usage migration calls `extensions.hmac(...)`, and no migration creates this extension itself.
+- `pgcrypto`: the first migration now creates it (`create extension if not exists pgcrypto with schema extensions`), so this is only a check.
 - `supabase_vault` (Vault): the same migration reads `vault.decrypted_secrets` when it is created, so the `vault` schema must exist.
 
-`btree_gist` is created by the first migration (`create extension if not exists btree_gist with schema extensions`); nothing to do. Supabase lists `btree_gist`, `pgcrypto` and Vault among its extensions ([extensions page](https://supabase.com/docs/guides/database/extensions), [Vault](https://supabase.com/docs/guides/database/vault.md), retrieved 2026-12-14); the documentation does not state a plan restriction for them. If `db push` in step 4 fails with a message about `vault` or `hmac`, come back here, enable the extension, and run `db push` again (it is safe to repeat; applied migrations are skipped).
+`btree_gist` and `pgcrypto` are created by the first migration (`create extension if not exists btree_gist with schema extensions`); nothing to do. Supabase lists `btree_gist`, `pgcrypto` and Vault among its extensions ([extensions page](https://supabase.com/docs/guides/database/extensions), [Vault](https://supabase.com/docs/guides/database/vault.md), retrieved 2026-12-14); the documentation does not state a plan restriction for them. If `db push` in step 4 fails with a message about `vault` or `hmac`, come back here, enable the extension, and run `db push` again (it is safe to repeat; applied migrations are skipped).
 
 ### Step 4. Link the project and apply the migrations
 

@@ -3,6 +3,7 @@
 -- Author: Ellis (database-engineer). Review: Vera (security), Quinn (QA).
 
 create extension if not exists btree_gist with schema extensions;
+create extension if not exists pgcrypto with schema extensions;
 
 -- Non-exposed schema for helpers and security-definer implementations.
 -- config.jsonc exposes only "public" and "graphql_public" through the Data API.
