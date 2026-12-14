@@ -343,7 +343,7 @@ export async function handleProposalAction(req: Request, requestId: string, id: 
 
   if (action === "reject") {
     const { data, error } = await supabase.rpc("reject_hotel_proposal", { p_id: id });
-    if (error) throw mapProposalError(error);
+    if (error) return errorResponse(mapProposalError(error), requestId);
     return json(200, { proposal: publicProposal(data as Record<string, unknown>), outcome: null });
   }
 
@@ -355,7 +355,7 @@ export async function handleProposalAction(req: Request, requestId: string, id: 
   const approved = await supabase.rpc("approve_hotel_proposal", { p_id: id, p_sha256: sha });
   if (approved.error) {
     if (approved.error.message === "proposal has expired") await supabase.rpc("expire_hotel_proposal", { p_id: id });
-    throw mapProposalError(approved.error);
+    return errorResponse(mapProposalError(approved.error), requestId);
   }
   const row = approved.data as Record<string, unknown>;
 
@@ -401,8 +401,9 @@ export async function handleProposalList(req: Request, requestId: string): Promi
   const now = Date.now();
   const proposals = ((data ?? []) as Record<string, unknown>[]).map((r) => {
     const tool = getTool(r.tool);
-    const pending = r.status === "pending";
-    return { ...publicProposal(r), status: pending && Date.parse(String(r.expires_at)) <= now ? "expired" : r.status, can_approve: pending && !!tool && canApprove(tool, role) };
+    const expired = r.status === "pending" && Date.parse(String(r.expires_at)) <= now;
+    const pending = r.status === "pending" && !expired;
+    return { ...publicProposal(r), status: expired ? "expired" : r.status, can_approve: pending && !!tool && canApprove(tool, role) };
   });
   return json(200, { proposals });
 }

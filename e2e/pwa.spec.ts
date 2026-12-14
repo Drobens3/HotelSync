@@ -96,7 +96,8 @@ test("API, Supabase, authorized and non-GET requests never enter any cache", asy
   for (const u of urls) {
     expect(u).not.toMatch(/^\/api(\/|\|)/);
     expect(u).not.toContain("/.netlify/");
-    expect(u).not.toContain("supabase");
+    expect(u).not.toContain("supabase.co"); // the API origin; the hashed /assets/vendor-supabase-*.js library chunk is a normal static asset
+    expect(u).not.toMatch(/\/(rest|auth)\/v1\//);
     expect(u).not.toMatch(/^\/assets\/(x|y)\.js/);
   }
 });
