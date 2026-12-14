@@ -1192,6 +1192,761 @@
       "rpc_args": {
         "p_task_id": "task_id"
       }
+    },
+    {
+      "name": "list_work_orders",
+      "description": "List maintenance work orders of the active property: title, room, category, priority, status, assignee and reporter user ids, timestamps. Default: open, in-progress and on-hold orders. Contains no guest identity; staff must not put guest details in free text.",
+      "kind": "read",
+      "risk": "low",
+      "requires_approval": false,
+      "approver_roles": [],
+      "source": "table public.maintenance_work_orders joined to rooms (select, RLS: every member of the organization)",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql); query implemented by the runtime",
+      "roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "housekeeping",
+        "accountant",
+        "viewer"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_progress",
+              "on_hold",
+              "resolved",
+              "cancelled"
+            ],
+            "description": "Only work orders with this status. Omit for all unfinished ones (open, in_progress, on_hold)."
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ],
+            "description": "Only work orders with this priority."
+          },
+          "room_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only work orders for this room id (from list_rooms)."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum rows to return (default 30)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "server_validation": {
+        "limit": {
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    {
+      "name": "list_inventory",
+      "description": "List inventory items of the active property with SKU, name, unit, category, reorder and par level, on-hand stock, below-reorder flag and quantity needed to reach par. Contains no costs and no guest identity.",
+      "kind": "read",
+      "risk": "low",
+      "requires_approval": false,
+      "approver_roles": [],
+      "rpc": "public.list_inventory",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql)",
+      "roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "housekeeping",
+        "accountant",
+        "viewer"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "low_stock_only": {
+            "type": "boolean",
+            "description": "Only active items at or below their reorder level."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "server_validation": {},
+      "rpc_args": {
+        "p_property_id": "$ctx.property_id"
+      },
+      "runtime_filters": [
+        "low_stock_only"
+      ]
+    },
+    {
+      "name": "list_shifts",
+      "description": "List staff shifts of the active property between two dates (at most 31 days): staff user id, department, date, start and end time, status. Owners and managers see all shifts; other roles only their own (enforced by the database). Contains no guest identity.",
+      "kind": "read",
+      "risk": "low",
+      "requires_approval": false,
+      "approver_roles": [],
+      "rpc": "public.list_shifts",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql)",
+      "roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "housekeeping",
+        "accountant",
+        "viewer"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "First shift date (YYYY-MM-DD)."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Last shift date (YYYY-MM-DD), at most 31 days after from."
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "server_validation": {
+        "_rules": [
+          "to must not be before from",
+          "range of at most 31 days (the database allows 366)"
+        ]
+      },
+      "rpc_args": {
+        "p_property_id": "$ctx.property_id",
+        "p_from": "from",
+        "p_to": "to"
+      }
+    },
+    {
+      "name": "get_staffing_summary",
+      "description": "Read the staffing summary for one date: scheduled staff and minutes per department, plus housekeeping workload (scheduled housekeepers, open and in-progress cleaning tasks, dirty rooms, departures, tasks per scheduled housekeeper). Contains no guest identity.",
+      "kind": "read",
+      "risk": "low",
+      "requires_approval": false,
+      "approver_roles": [],
+      "rpc": "public.get_staffing_summary",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql)",
+      "roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "housekeeping",
+        "accountant",
+        "viewer"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Business date (YYYY-MM-DD). Omit for today."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "server_validation": {},
+      "rpc_args": {
+        "p_property_id": "$ctx.property_id",
+        "p_date": "date"
+      }
+    },
+    {
+      "name": "get_occupancy_forecast",
+      "description": "Read the deterministic occupancy and revenue forecast per stay date (rooms on the books, pickup estimate, projected room revenue in minor units). It is an estimate from booking history, not a guarantee, and it cannot change any rate. Contains no guest identity.",
+      "kind": "read",
+      "risk": "low",
+      "requires_approval": false,
+      "approver_roles": [],
+      "rpc": "public.get_occupancy_forecast",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql)",
+      "roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "accountant",
+        "viewer"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "First stay date (YYYY-MM-DD). Omit for today."
+          },
+          "days": {
+            "type": "integer",
+            "description": "Number of days from the start date (default 14)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "server_validation": {
+        "days": {
+          "minimum": 1,
+          "maximum": 90
+        }
+      },
+      "rpc_args": {
+        "p_property_id": "$ctx.property_id",
+        "p_from": "from",
+        "p_days": "days"
+      }
+    },
+    {
+      "name": "get_analytics_report",
+      "description": "Read the fixed analytics report for a date range (at most 92 days): occupancy, ADR, RevPAR, room revenue, bookings, cancellations, no-shows, average length of stay, with breakdown by day, room type and booking source. Fixed report, no free-form query. Contains no guest identity.",
+      "kind": "read",
+      "risk": "low",
+      "requires_approval": false,
+      "approver_roles": [],
+      "rpc": "public.get_analytics_report",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql)",
+      "roles": [
+        "owner",
+        "manager",
+        "accountant",
+        "viewer"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "First date (YYYY-MM-DD)."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Last date (YYYY-MM-DD), at most 92 days after from."
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "server_validation": {
+        "_rules": [
+          "to must not be before from",
+          "range of at most 92 days (the database allows 366)"
+        ]
+      },
+      "rpc_args": {
+        "p_property_id": "$ctx.property_id",
+        "p_from": "from",
+        "p_to": "to"
+      }
+    },
+    {
+      "name": "create_work_order",
+      "description": "Propose a new maintenance work order (title, category, priority, optional room and description). It never takes a room out of order: use update_room_status for that. Do not put guest names or contact details in free text.",
+      "kind": "write",
+      "risk": "medium",
+      "requires_approval": true,
+      "approver_roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "housekeeping"
+      ],
+      "rpc": "public.create_work_order",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql)",
+      "roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "housekeeping"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt",
+        "proposal_sha256"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Short title, 1-120 characters."
+          },
+          "description": {
+            "type": "string",
+            "description": "Details, at most 2000 characters. No guest names or card numbers."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "plumbing",
+              "electrical",
+              "hvac",
+              "furniture",
+              "appliance",
+              "safety",
+              "cleaning",
+              "other"
+            ],
+            "description": "Work order category."
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ],
+            "description": "Priority."
+          },
+          "room_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Room id from list_rooms, if the issue is in a room."
+          }
+        },
+        "required": [
+          "title",
+          "category",
+          "priority"
+        ],
+        "additionalProperties": false
+      },
+      "server_validation": {
+        "title": {
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "maxLength": 2000
+        },
+        "_rules": [
+          "p_take_room_out_of_order is fixed to false: an agent never takes a room out of order through a work order"
+        ]
+      },
+      "rpc_args": {
+        "p_property_id": "$ctx.property_id",
+        "p_room_id": "room_id",
+        "p_title": "title",
+        "p_description": "description",
+        "p_category": "category",
+        "p_priority": "priority",
+        "p_take_room_out_of_order": false
+      }
+    },
+    {
+      "name": "assign_work_order",
+      "description": "Propose assigning an unfinished maintenance work order to a staff member (owner, manager, front desk or housekeeping member). Use ids exactly as returned by earlier tool results or given by the user.",
+      "kind": "write",
+      "risk": "low",
+      "requires_approval": true,
+      "approver_roles": [
+        "owner",
+        "manager"
+      ],
+      "rpc": "public.assign_work_order",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql)",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt",
+        "proposal_sha256"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "work_order_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Work order id from list_work_orders."
+          },
+          "assignee_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User id of the staff member to assign."
+          }
+        },
+        "required": [
+          "work_order_id",
+          "assignee_id"
+        ],
+        "additionalProperties": false
+      },
+      "server_validation": {},
+      "rpc_args": {
+        "p_id": "work_order_id",
+        "p_assignee": "assignee_id"
+      }
+    },
+    {
+      "name": "update_work_order_status",
+      "description": "Propose moving a work order to in_progress, on_hold, resolved or cancelled (allowed: open to in_progress, on_hold or cancelled; in_progress to on_hold or resolved; on_hold to in_progress or cancelled). Resolved and cancelled are final. The database refuses illegal moves.",
+      "kind": "write",
+      "risk": "low",
+      "requires_approval": true,
+      "approver_roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "housekeeping"
+      ],
+      "rpc": "public.update_work_order_status",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql)",
+      "roles": [
+        "owner",
+        "manager",
+        "front_desk",
+        "housekeeping"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt",
+        "proposal_sha256"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "work_order_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Work order id from list_work_orders."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "in_progress",
+              "on_hold",
+              "resolved",
+              "cancelled"
+            ],
+            "description": "New status."
+          },
+          "note": {
+            "type": "string",
+            "description": "Optional note, at most 1000 characters (kept as resolution note for resolved or cancelled). No card numbers."
+          }
+        },
+        "required": [
+          "work_order_id",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "server_validation": {
+        "note": {
+          "maxLength": 1000
+        }
+      },
+      "rpc_args": {
+        "p_id": "work_order_id",
+        "p_status": "status",
+        "p_note": "note"
+      }
+    },
+    {
+      "name": "record_inventory_movement",
+      "description": "Propose a stock movement for one inventory item: a signed whole-number quantity change in the item's unit and a reason (receipt adds, usage and waste remove, adjustment and count are corrections by owner or manager). Stock cannot go below zero except for a count or adjustment. No unit cost is recorded by agents.",
+      "kind": "write",
+      "risk": "medium",
+      "requires_approval": true,
+      "approver_roles": [
+        "owner",
+        "manager",
+        "housekeeping"
+      ],
+      "rpc": "public.record_inventory_movement",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql)",
+      "roles": [
+        "owner",
+        "manager",
+        "housekeeping"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt",
+        "proposal_sha256",
+        "proposal_id"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Inventory item id from list_inventory."
+          },
+          "delta": {
+            "type": "integer",
+            "description": "Signed quantity change: positive for receipt, negative for usage and waste, either sign for adjustment and count."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "receipt",
+              "usage",
+              "waste",
+              "adjustment",
+              "count"
+            ],
+            "description": "Movement reason."
+          },
+          "note": {
+            "type": "string",
+            "description": "Optional note, at most 200 characters. No guest details or card numbers."
+          }
+        },
+        "required": [
+          "item_id",
+          "delta",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "server_validation": {
+        "delta": {
+          "minimum": -1000000,
+          "maximum": 1000000,
+          "not_equal": 0
+        },
+        "note": {
+          "maxLength": 200
+        },
+        "_rules": [
+          "housekeeping may record usage only (enforced in SQL when the approved proposal runs)",
+          "the idempotency key is the unique proposal id"
+        ]
+      },
+      "rpc_args": {
+        "p_item_id": "item_id",
+        "p_delta": "delta",
+        "p_reason": "reason",
+        "p_note": "note",
+        "p_unit_cost_minor": null,
+        "p_idempotency_key": "$ctx.proposal_id"
+      }
+    },
+    {
+      "name": "create_shift",
+      "description": "Propose a staff shift: a staff member's user id, department, date and start and end time in the property timezone (24-hour HH:MM). Shifts of at most 16 hours that do not overlap the same person's other shifts. Owners and managers only.",
+      "kind": "write",
+      "risk": "medium",
+      "requires_approval": true,
+      "approver_roles": [
+        "owner",
+        "manager"
+      ],
+      "rpc": "public.create_shift",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql)",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt",
+        "proposal_sha256"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "staff_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User id of the staff member (from list_shifts or given by the user)."
+          },
+          "department": {
+            "type": "string",
+            "enum": [
+              "front_desk",
+              "housekeeping",
+              "maintenance",
+              "management",
+              "food_beverage",
+              "other"
+            ],
+            "description": "Department."
+          },
+          "shift_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Shift date (YYYY-MM-DD) in the property timezone."
+          },
+          "starts_at": {
+            "type": "string",
+            "description": "Start time, 24-hour HH:MM."
+          },
+          "ends_at": {
+            "type": "string",
+            "description": "End time, 24-hour HH:MM. An end at or before the start means the shift ends the next day."
+          },
+          "note": {
+            "type": "string",
+            "description": "Optional note, at most 200 characters. No guest details."
+          }
+        },
+        "required": [
+          "staff_user_id",
+          "department",
+          "shift_date",
+          "starts_at",
+          "ends_at"
+        ],
+        "additionalProperties": false
+      },
+      "server_validation": {
+        "starts_at": {
+          "minLength": 5,
+          "maxLength": 8
+        },
+        "ends_at": {
+          "minLength": 5,
+          "maxLength": 8
+        },
+        "note": {
+          "maxLength": 200
+        },
+        "_rules": [
+          "starts_at and ends_at must be HH:MM or HH:MM:SS (24-hour)"
+        ]
+      },
+      "rpc_args": {
+        "p_property_id": "$ctx.property_id",
+        "p_user_id": "staff_user_id",
+        "p_department": "department",
+        "p_shift_date": "shift_date",
+        "p_starts_at": "starts_at",
+        "p_ends_at": "ends_at",
+        "p_note": "note"
+      }
+    },
+    {
+      "name": "cancel_shift",
+      "description": "Propose cancelling a staff shift (the row is kept with status cancelled and the time slot is freed). Owners and managers only.",
+      "kind": "write",
+      "risk": "low",
+      "requires_approval": true,
+      "approver_roles": [
+        "owner",
+        "manager"
+      ],
+      "rpc": "public.cancel_shift",
+      "backend_status": "exists (migration 20261220000001_operations_expansion.sql)",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "exposes_pii": false,
+      "strict": true,
+      "injected_context": [
+        "organization_id",
+        "property_id",
+        "user_jwt",
+        "proposal_sha256"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "shift_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Shift id from list_shifts."
+          }
+        },
+        "required": [
+          "shift_id"
+        ],
+        "additionalProperties": false
+      },
+      "server_validation": {},
+      "rpc_args": {
+        "p_shift_id": "shift_id"
+      }
     }
   ]
 }

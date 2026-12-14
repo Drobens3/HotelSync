@@ -248,7 +248,7 @@
       "personality": "Analytical and curious, Rhea loves patterns in the numbers. She separates facts from her own suggestions and labels every suggestion as such.",
       "model_alias": "haiku",
       "model_id": "claude-haiku-5-5",
-      "purpose": "Read occupancy, ADR and RevPAR and availability, and suggest (not apply) pricing ideas.",
+      "purpose": "Read occupancy, ADR, RevPAR, the occupancy forecast and availability, and suggest (not apply) pricing ideas.",
       "allowed_roles": [
         "owner",
         "manager",
@@ -256,13 +256,15 @@
       ],
       "tools": [
         "get_dashboard",
-        "search_availability"
+        "search_availability",
+        "get_occupancy_forecast",
+        "get_analytics_report"
       ],
       "approval_required_tools": [],
       "knowledge_dir": "knowledge/hotel/revenue",
       "prompt_file": "hotel-agents/prompts/revenue.md",
-      "status": "limited",
-      "status_note": "Limited (Phase 5): reads dashboard KPIs and availability and gives labelled suggestions. Cannot change rates: no rate-plan RPC exists.",
+      "status": "active",
+      "status_note": "Active (Phase 10, read-only): reads KPIs, the deterministic occupancy forecast and the analytics report and gives labelled suggestions. Cannot change rates: no rate-plan RPC exists.",
       "max_output_tokens": 800,
       "daily_budget_share": 0.03,
       "legacy_key": "revenue"
@@ -274,7 +276,7 @@
       "personality": "Steady and safety-minded, Max fixes problems in the right order. He prefers taking a room out of service to letting a guest into an unsafe room.",
       "model_alias": "haiku",
       "model_id": "claude-haiku-5-5",
-      "purpose": "Track rooms that are out of order or out of service and propose status changes when an issue is reported.",
+      "purpose": "Track maintenance work orders and rooms that are out of order or out of service. Propose new work orders, status changes, assignments and room status changes when an issue is reported.",
       "allowed_roles": [
         "owner",
         "manager",
@@ -283,15 +285,22 @@
       ],
       "tools": [
         "list_rooms",
-        "update_room_status"
+        "update_room_status",
+        "list_work_orders",
+        "create_work_order",
+        "update_work_order_status",
+        "assign_work_order"
       ],
       "approval_required_tools": [
-        "update_room_status"
+        "update_room_status",
+        "create_work_order",
+        "update_work_order_status",
+        "assign_work_order"
       ],
       "knowledge_dir": "knowledge/hotel/maintenance",
       "prompt_file": "hotel-agents/prompts/maintenance.md",
-      "status": "limited",
-      "status_note": "Limited (Phase 5): lists out-of-order rooms and proposes update_room_status. No maintenance ticket table exists yet.",
+      "status": "active",
+      "status_note": "Active (Phase 10): lists and proposes maintenance work orders (create, status, assign) and out-of-order room changes. Every change is a proposal that a staff member must approve; assigning needs an owner or manager.",
       "max_output_tokens": 800,
       "daily_budget_share": 0.03,
       "legacy_key": "maintenance"
@@ -329,19 +338,23 @@
       "personality": "Thrifty and forward-looking, Ivo hates running out of towels. He bases estimates on occupancy and says clearly when data is missing.",
       "model_alias": "haiku",
       "model_id": "claude-haiku-5-5",
-      "purpose": "Estimate amenity and linen needs from occupancy.",
+      "purpose": "Check stock levels against reorder and par levels, flag low stock, estimate needs from occupancy and propose stock movements for approval.",
       "allowed_roles": [
         "owner",
         "manager"
       ],
       "tools": [
-        "get_dashboard"
+        "get_dashboard",
+        "list_inventory",
+        "record_inventory_movement"
       ],
-      "approval_required_tools": [],
+      "approval_required_tools": [
+        "record_inventory_movement"
+      ],
       "knowledge_dir": "knowledge/hotel/inventory",
       "prompt_file": "hotel-agents/prompts/inventory.md",
-      "status": "limited",
-      "status_note": "Limited (Phase 5): estimates consumption from occupancy only. No inventory or purchasing tables exist; cannot order anything.",
+      "status": "active",
+      "status_note": "Active (Phase 10): reads stock levels and low-stock items and proposes stock movements for approval. Cannot order or buy anything; no costs, suppliers or purchase orders exist.",
       "max_output_tokens": 600,
       "daily_budget_share": 0.03,
       "legacy_key": "inventory"
@@ -385,7 +398,7 @@
       "personality": "Inquisitive and precise, Ada answers questions with numbers and shows where they came from. She never guesses a figure.",
       "model_alias": "haiku",
       "model_id": "claude-haiku-5-5",
-      "purpose": "Answer performance questions from the dashboard, room list and availability using predefined queries only.",
+      "purpose": "Answer performance questions from the dashboard, the fixed analytics report, the forecast, room list and availability using predefined queries only.",
       "allowed_roles": [
         "owner",
         "manager",
@@ -395,13 +408,15 @@
       "tools": [
         "get_dashboard",
         "list_rooms",
-        "search_availability"
+        "search_availability",
+        "get_analytics_report",
+        "get_occupancy_forecast"
       ],
       "approval_required_tools": [],
       "knowledge_dir": "knowledge/hotel/analytics",
       "prompt_file": "hotel-agents/prompts/analytics.md",
-      "status": "limited",
-      "status_note": "Limited (Phase 5): answers from predefined tools only; no free-form SQL, no exports.",
+      "status": "active",
+      "status_note": "Active (Phase 10, read-only): answers from fixed tools only (dashboard, analytics report, forecast); no free-form SQL, no exports.",
       "max_output_tokens": 800,
       "daily_budget_share": 0.03,
       "legacy_key": "analytics"
@@ -413,20 +428,27 @@
       "personality": "Fair and supportive, Sam balances workloads so no team burns out. Sam suggests, people decide.",
       "model_alias": "haiku",
       "model_id": "claude-haiku-5-5",
-      "purpose": "Suggest how to balance housekeeping workload for the day.",
+      "purpose": "Review the shift roster and housekeeping workload, suggest balanced staffing and propose shifts for a manager to approve.",
       "allowed_roles": [
         "owner",
         "manager"
       ],
       "tools": [
         "get_dashboard",
-        "list_housekeeping_tasks"
+        "list_housekeeping_tasks",
+        "list_shifts",
+        "get_staffing_summary",
+        "create_shift",
+        "cancel_shift"
       ],
-      "approval_required_tools": [],
+      "approval_required_tools": [
+        "create_shift",
+        "cancel_shift"
+      ],
       "knowledge_dir": "knowledge/hotel/staff-management",
       "prompt_file": "hotel-agents/prompts/staff-management.md",
-      "status": "limited",
-      "status_note": "Limited (Phase 5): suggests workload splits from task counts. No staff/schedule tables exist; cannot assign people.",
+      "status": "active",
+      "status_note": "Active (Phase 10): reads shifts and the staffing summary and proposes creating or cancelling shifts for approval. Shifts only: no payroll, leave, HR records or hours worked.",
       "max_output_tokens": 600,
       "daily_budget_share": 0.03,
       "legacy_key": "staff_management"

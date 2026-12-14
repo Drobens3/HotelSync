@@ -26,3 +26,17 @@ export function allowedRoomTransitions(role: R, current: RoomStatus): RoomStatus
 }
 
 export const needsReason = (s: RoomStatus): boolean => s === "out_of_order" || s === "out_of_service";
+
+// ---------- Phase 10 operations (UI hiding only; the RPCs and RLS enforce the matrix in docs/DATABASE.md) ----------
+/** Owner and manager: assign work orders, manage inventory items and staff shifts. */
+export const canManageOperations = (r: R): boolean => r === "owner" || r === "manager";
+/** create_work_order: owner, manager, front desk, housekeeping. */
+export const canReportWorkOrder = (r: R): boolean => canOperateFrontDesk(r) || r === "housekeeping";
+/** Only front desk and above may pass p_take_room_out_of_order; housekeeping may not. */
+export const canTakeRoomOutOfOrder = (r: R): boolean => canOperateFrontDesk(r);
+/** record_inventory_movement: owner/manager any reason, housekeeping `usage` only. */
+export const canRecordInventory = (r: R): boolean => canManageOperations(r) || r === "housekeeping";
+/** get_occupancy_forecast: everyone except housekeeping. */
+export const canReadForecast = (r: R): boolean => r === "owner" || r === "manager" || r === "front_desk" || r === "accountant" || r === "viewer";
+/** get_analytics_report: owner, manager, accountant, viewer. */
+export const canReadAnalytics = (r: R): boolean => r === "owner" || r === "manager" || r === "accountant" || r === "viewer";
